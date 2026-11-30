@@ -7,7 +7,7 @@ import PrintButton from "@/components/features/print";
 interface FicheIdPageProps {
   params: Promise<{ id: string }>;
 }
-
+/*
 interface PrintIntervention {
   creePar: string;
   updatedAt: Date;
@@ -32,17 +32,18 @@ interface PrintIntervention {
   }[];
   observations: string;
 }
-
+*/
 const FicheIntervention = async ({ params }: FicheIdPageProps) => {
+  
   const { id } = await params;
   const intervention = await getInterventionById(id);
   if (!intervention) {
     return <div className="text-center text-red-500">Client non trouvé</div>;
   }
   return (
-    <div id="pdf-content" className="max-h-full p-10 py-5 space-y-3">
+    <div id="pdf-content" className="max-h-full min-h-screen p-10 py-5 space-y-3">
       <PrintButton />
-      <div className="flex flex-col mx-auto">
+      <div className="flex flex-col justify-between h-full">
         <div className="flex flex-row items-end justify-start gap-2 mb-2 border-b border-zinc-900">
           <Image
             src={"/msys.png"}

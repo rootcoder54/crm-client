@@ -80,7 +80,7 @@ export async function getSubmittedRequetes() {
   return prisma.requete.findMany({
     where: { status: "submitted" },
     include: { client: true, Intervention: true },
-    orderBy: { createdAt: "desc" }
+    orderBy: { dateDebut: "desc" }
   });
 }
 export async function updateRequete(
