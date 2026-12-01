@@ -52,7 +52,10 @@ const PageRequete = () => {
   const listes =
     requetes.map((requete) => ({
       ...requete,
-      client: requete.client?.nomClient || "Pas de client"
+      client: requete.client?.nomClient || "Pas de client",
+      sujet: requete.sujet || "Aucun objet",
+      type: requete.type || "----",
+      demandeur: requete.demandeur || "Pas de demandeur"
     })) || [];
 
   return (
