@@ -47,18 +47,23 @@ import { Calendar } from "@/components/ui/calendar";
 import { Client, Requete } from "@prisma/client";
 import { autoSaveRequete } from "@/services/requete.service";
 import HeaderPage from "../features/header-page";
-import { lastVisite } from "@/services/client.service";
+import { PiecesJointes } from "./pieces-jointes";
+import { usePermission } from "@/hooks/use-permission";
 import { useQuery } from "@tanstack/react-query";
 import { fetcher } from "@/lib/fetcher";
 import { LoaderOne } from "../ui/loader";
 import MyEditor from "../features/Editor";
 import { PageIntro } from "../crm/workspace";
 
-const DraftRequete = ({ requeteDraft }: { requeteDraft: Requete }) => {
+import type { PieceJointe } from "@/lib/pieces-jointes";
+
+const DraftRequete = ({ requeteDraft, piecesJointes }: { requeteDraft: Requete; piecesJointes: PieceJointe[] }) => {
   const router = useRouter();
   const [isPending, transition] = useTransition();
 
-  const [requete, setRequete] = useState<Requete>(requeteDraft);
+  const canCreate = usePermission("/requete", "create");
+  const [filesPending, setFilesPending] = useState(false);
+  const id = requeteDraft.id;
   const { isPending: isLoading, data: clients } = useQuery<Client[]>({
     queryKey: ["clients"],
     queryFn: () => fetcher(`/api/client`)
@@ -79,40 +84,36 @@ const DraftRequete = ({ requeteDraft }: { requeteDraft: Requete }) => {
   const form = useForm<z.infer<typeof schema>>({
     resolver: zodResolver(schema),
     defaultValues: {
-      sujet: requete.sujet || "",
-      description: requete.description || "",
-      type: requete.type || "",
-      observation: requete.observation || "",
-      logiciel: requete.logiciel || "",
-      demandeur: requete.demandeur || "",
-      technicien: requete.technicien || "",
-      dateDebut: requete.dateDebut || new Date(),
-      clientId: requete.clientId || undefined
+      sujet: requeteDraft.sujet || "",
+      description: requeteDraft.description || "",
+      type: requeteDraft.type || "",
+      observation: requeteDraft.observation || "",
+      logiciel: requeteDraft.logiciel || "",
+      demandeur: requeteDraft.demandeur || "",
+      technicien: requeteDraft.technicien || "",
+      dateDebut: requeteDraft.dateDebut || new Date(),
+      clientId: requeteDraft.clientId || undefined
     }
   });
 
   useEffect(() => {
-    const sub = form.watch((values) => {
-      setRequete((prev) => ({ ...prev, ...values }) as Requete);
-    });
-    console.log(requete);
-    autoSaveRequete(requete).then((res) => {
-      console.log("Auto saved", res);
+    const sub = form.watch(() => {
+      autoSaveRequete({ ...form.getValues(), id })
+        .catch(() => toast.error("Impossible d’enregistrer le brouillon.", { id: "requete-autosave" }));
     });
     return () => sub.unsubscribe();
-  }, [form, requete]);
+  }, [form, id]);
 
-  function onSubmit() {
-    transition(() => {
-      autoSaveRequete(requete, "submitted").then((data) => {
-        if (data.clientId) {
-          lastVisite(data.clientId, data.dateDebut).then((result) => {
-            console.log(result);
-            toast.success(`Requête ${data.sujet} enregistrer avec succes`);
-            router.push("/requete/detail/" + data.id);
-          });
-        }
-      });
+  function onSubmit(values: z.infer<typeof schema>) {
+    if (filesPending) return;
+    transition(async () => {
+      try {
+        const saved = await autoSaveRequete({ ...values, id }, "submitted");
+        toast.success("Requête enregistrée.");
+        router.push("/requete/detail/" + saved.id);
+      } catch {
+        toast.error("Impossible de valider la requête. Vous pouvez réessayer.");
+      }
     });
   }
   if (isPending) {
@@ -134,12 +135,12 @@ const DraftRequete = ({ requeteDraft }: { requeteDraft: Requete }) => {
             ]}
           >
             <div className="flex items-center gap-2">
-              <Button variant={"default"} type="submit">
+              <Button variant={"default"} type="submit" disabled={filesPending}>
                 <Check />
                 Valider
               </Button>
               <Link href={"/draft"}>
-                <Button variant={"destructive"}>
+                <Button type="button" variant={"destructive"}>
                   <Ban />
                   Annuler
                 </Button>
@@ -280,6 +281,12 @@ const DraftRequete = ({ requeteDraft }: { requeteDraft: Requete }) => {
                   <FormMessage />
                 </FormItem>
               )}
+            />
+            <PiecesJointes
+              requeteId={id}
+              initialPieces={piecesJointes}
+              canAdd={canCreate && !requeteDraft.dateCloture && requeteDraft.etat !== "CLOTURER"}
+              onPendingChange={setFilesPending}
             />
             <FormField
               control={form.control}

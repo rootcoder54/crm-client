@@ -1,8 +1,28 @@
 "use server";
 import { prisma } from "@/lib/db";
 import { auditedMutation } from "@/lib/audit";
-import { Requete } from "@prisma/client";
+import { Prisma, type Requete } from "@prisma/client";
+import { z } from "zod";
 import { requirePermission } from "@/lib/permissions";
+
+// Request forms edit scalar fields. Document bytes go through the attachment endpoint.
+const draftFields = z.object({
+  sujet: z.string().nullish(),
+  description: z.string().nullish(),
+  type: z.string().nullish(),
+  observation: z.string().nullish(),
+  logiciel: z.string().nullish(),
+  demandeur: z.string().nullish(),
+  technicien: z.string().nullish(),
+  dateDebut: z.coerce.date().nullish(),
+  clientId: z.string().nullish(),
+});
+
+const requeteFields = draftFields.extend({
+  dateCloture: z.coerce.date().nullish(),
+  etat: z.string().nullish(),
+  isTacheClient: z.boolean().optional(),
+});
 
 export async function createRequete(data: {
   sujet: string;
@@ -19,7 +39,7 @@ export async function createRequete(data: {
   clientId?: string;
 }) {
   await requirePermission("/requete", "create");
-  return auditedMutation("CREATE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.create({ data }), (result) => result.id);
+  return auditedMutation("CREATE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.create({ data: requeteFields.parse(data) }), (result) => result.id);
 }
 
 export async function getRequeteById(id: string) {
@@ -30,10 +50,16 @@ export async function getRequeteById(id: string) {
   });
 }
 
-export async function getRequeteByIdWithOutIntervention(id: string) {
+export async function getRequeteAvecPiecesJointes(id: string) {
   await requirePermission("/requete", "read");
   return prisma.requete.findUnique({
-    where: { id }
+    where: { id },
+    include: {
+      piecesJointes: {
+        select: { id: true, nom: true, taille: true },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      },
+    },
   });
 }
 
@@ -93,30 +119,35 @@ export async function updateRequete(
   >
 ) {
   await requirePermission("/requete", "update", "requete_edite");
-  return auditedMutation("UPDATE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.update({ where: { id }, data }), (result) => result.id);
+  return auditedMutation("UPDATE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.update({ where: { id }, data: requeteFields.parse(data) }), (result) => result.id);
 }
 
-export async function autoSaveRequete(requete: Requete, status?: string) {
+export async function autoSaveRequete(requete: Pick<Requete, "id"> & Partial<Requete>, status?: "submitted") {
   await requirePermission("/requete", "create");
-  const { id, ...data } = requete;
-  // Draft autosaves are not user validations and should not flood the audit log.
-  if (status === "submitted") {
-    return auditedMutation(
-      "CREATE",
-      { entity: "Requete", route: "/requete" },
-      (tx) => tx.requete.upsert({
-        where: { id },
-        update: { ...data, status: "submitted" },
-        create: { ...data, status: "submitted", id },
-      }),
-      (result) => result.id,
-    );
+  const { id } = requete;
+  const data = draftFields.parse(requete);
+  const where = { id, status: "draft" };
+  try {
+    if (status !== "submitted") {
+      return await prisma.requete.upsert({ where, update: data, create: { ...data, id } });
+    }
+    return await auditedMutation("CREATE", { entity: "Requete", route: "/requete" }, async (tx) => {
+      const saved = await tx.requete.upsert({
+        where, update: { ...data, status }, create: { ...data, id, status },
+      });
+      if (saved.clientId) {
+        await tx.client.update({ where: { id: saved.clientId }, data: { dateLastVisite: saved.dateDebut } });
+      }
+      return saved;
+    }, (result) => result.id);
+  } catch (error) {
+    // A late autosave or repeated validation cannot reopen a submitted ticket.
+    if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2025", "P2002"].includes(error.code)) {
+      const saved = await prisma.requete.findUnique({ where: { id } });
+      if (saved?.status === "submitted") return saved;
+    }
+    throw error;
   }
-  return prisma.requete.upsert({
-    where: { id },
-    update: { ...data, status: status || requete.status },
-    create: { ...data, status: status, id }
-  });
 }
 
 export async function clotureRequete(id: string, date: Date, etat: string) {

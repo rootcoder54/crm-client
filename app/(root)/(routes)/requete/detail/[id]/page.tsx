@@ -1,18 +1,14 @@
+import { notFound } from "next/navigation";
 import DetailRequete from "@/components/requete/detail-requete";
-import { getRequeteById } from "@/services/requete.service";
-import {  Requete } from "@prisma/client";
+import { getRequeteAvecPiecesJointes } from "@/services/requete.service";
 
-interface pageProps {
-  params: Promise<{ id: string }>;
-}
-const DetailRequetePage = async ({ params }: pageProps) => {
+export default async function DetailRequetePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const requete = (await getRequeteById(id)) as Requete
+  const requete = await getRequeteAvecPiecesJointes(id);
+  if (!requete) notFound();
   return (
     <div className="crm-workspace">
       <DetailRequete requete={requete} />
     </div>
   );
-};
-
-export default DetailRequetePage;
+}
