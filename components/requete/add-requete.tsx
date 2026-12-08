@@ -57,11 +57,12 @@ import { useEffect, useState, useTransition } from "react";
 import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { Calendar } from "@/components/ui/calendar";
-import { Client, Requete } from "@prisma/client";
+import type { Client } from "@prisma/client";
 import { autoSaveRequete } from "@/services/requete.service";
 import { PageIntro } from "@/components/crm/workspace";
 import HeaderPage from "../features/header-page";
-import { lastVisite } from "@/services/client.service";
+import { PiecesJointes } from "./pieces-jointes";
+import { usePermission } from "@/hooks/use-permission";
 import { useQuery } from "@tanstack/react-query";
 import { fetcher } from "@/lib/fetcher";
 import { LoaderOne } from "../ui/loader";
@@ -72,9 +73,9 @@ const AddRequete = ({ id }: { id: string }) => {
   const anchor = useComboboxAnchor();
   const [isPending, transition] = useTransition();
 
-  const [requete, setRequete] = useState<Requete>({
-    id: id,
-  } as Requete);
+  const canCreate = usePermission("/requete", "create");
+  const [filesPending, setFilesPending] = useState(false);
+  const [draftReady, setDraftReady] = useState(false);
   const { isPending: isLoading, data: clients } = useQuery<Client[]>({
     queryKey: ["clients"],
     queryFn: () => fetcher(`/api/client`),
@@ -123,34 +124,28 @@ const AddRequete = ({ id }: { id: string }) => {
   });
 
   useEffect(() => {
-    const sub = form.watch((values) => {
-      setRequete(
-        (prev) =>
-          ({
-            ...prev,
-            ...values,
-            technicien: values.technicien?.join(" , "),
-          }) as Requete,
-      );
-    });
-    console.log(requete);
-    autoSaveRequete(requete).then((res) => {
-      console.log("Auto saved", res);
-    });
-    return () => sub.unsubscribe();
-  }, [form, requete]);
+    let mounted = true;
+    const save = () => {
+      const values = form.getValues();
+      autoSaveRequete({ ...values, id, technicien: values.technicien.join(" , ") })
+        .then(() => { if (mounted) setDraftReady(true); })
+        .catch(() => { if (mounted) toast.error("Impossible d’enregistrer le brouillon.", { id: "requete-autosave" }); });
+    };
+    save();
+    const sub = form.watch(save);
+    return () => { mounted = false; sub.unsubscribe(); };
+  }, [form, id]);
 
-  function onSubmit() {
-    transition(() => {
-      autoSaveRequete(requete, "submitted").then((data) => {
-        if (data.clientId) {
-          lastVisite(data.clientId, data.dateDebut).then((result) => {
-            console.log(result);
-            toast.success(`Requête ${data.sujet} enregistrer avec succes`);
-            router.push("/requete/detail/" + data.id);
-          });
-        }
-      });
+  function onSubmit(values: z.infer<typeof schema>) {
+    if (filesPending) return;
+    transition(async () => {
+      try {
+        const saved = await autoSaveRequete({ ...values, id, technicien: values.technicien.join(" , ") }, "submitted");
+        toast.success("Requête enregistrée.");
+        router.push("/requete/detail/" + saved.id);
+      } catch {
+        toast.error("Impossible de valider la requête. Vous pouvez réessayer.");
+      }
     });
   }
   if (isPending) {
@@ -172,7 +167,7 @@ const AddRequete = ({ id }: { id: string }) => {
             ]}
           >
             <div className="flex items-center gap-2">
-              <Button variant={"default"} type="submit">
+              <Button variant={"default"} type="submit" disabled={filesPending}>
                 <Check />
                 Valider
               </Button>
@@ -318,6 +313,12 @@ const AddRequete = ({ id }: { id: string }) => {
                   <FormMessage />
                 </FormItem>
               )}
+            />
+            <PiecesJointes
+              requeteId={id}
+              ready={draftReady}
+              canAdd={canCreate}
+              onPendingChange={setFilesPending}
             />
             <FormField
               control={form.control}

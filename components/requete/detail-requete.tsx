@@ -24,6 +24,9 @@ import { usePermission } from "@/hooks/use-permission";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 
+import { PiecesJointes } from "./pieces-jointes";
+import type { PieceJointe } from "@/lib/pieces-jointes";
+
 type Item = {
   id: string;
   description: string | null;
@@ -33,7 +36,10 @@ type Item = {
   interventionId: string | null;
 };
 
-const DetailRequete = ({ requete }: { requete: Requete }) => {
+type RequeteDetail = Requete & { piecesJointes: PieceJointe[] };
+
+const DetailRequete = ({ requete }: { requete: RequeteDetail }) => {
+  const canCreate = usePermission("/requete", "create");
   const canDelete = usePermission("/requete", "delete", "requete_delete");
   const canClose = usePermission("/requete", "update", "requete_cloture");
   const canEdit = usePermission("/requete", "update", "requete_edite");
@@ -245,6 +251,13 @@ const DetailRequete = ({ requete }: { requete: Requete }) => {
               </div>
             )}
           </div>
+
+          <PiecesJointes
+            key={requete.id}
+            requeteId={requete.id}
+            initialPieces={requete.piecesJointes}
+            canAdd={!requete.dateCloture && requete.etat !== "CLOTURER" && (requete.status === "draft" ? canCreate : canEdit)}
+          />
 
           <div className="space-y-2 crm-panel p-5">
             <div className="flex items-end justify-start flex-wrap gap-3 px-3 pb-3">
