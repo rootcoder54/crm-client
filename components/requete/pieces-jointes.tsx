@@ -1,12 +1,13 @@
 "use client";
 
 import { useId, useState } from "react";
-import { Download, Paperclip } from "lucide-react";
+import { Paperclip } from "lucide-react";
 import { v4 as uuid } from "uuid";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatFileSize, MAX_FILE_BYTES, MAX_FILE_MIB, type PieceJointe } from "@/lib/pieces-jointes";
+import { CartePieceJointe } from "./carte-piece-jointe";
+import { MAX_FILE_BYTES, MAX_FILE_MIB, type PieceJointe } from "@/lib/pieces-jointes";
 
 type Selection = { id: string; file: File };
 type Props = {
@@ -28,9 +29,10 @@ export function PiecesJointes({ requeteId, initialPieces = [], canAdd, ready = t
 
   async function upload(selection: Selection[]) {
     setError("");
+    setRemaining(selection);
     onPendingChange?.(selection.length > 0);
     for (const [index, { id, file }] of selection.entries()) {
-      setUploading(file.name);
+      setUploading(id);
       try {
         if (!file.size) throw new Error("Le fichier est vide.");
         if (file.size > MAX_FILE_BYTES) throw new Error(`Le fichier dépasse ${MAX_FILE_MIB} Mo.`);
@@ -45,6 +47,7 @@ export function PiecesJointes({ requeteId, initialPieces = [], canAdd, ready = t
         }
         const piece: PieceJointe = await response.json();
         setAdded((current) => [...current, piece]);
+        setRemaining(selection.slice(index + 1));
       } catch (cause) {
         setError(cause instanceof Error && !(cause instanceof TypeError)
           ? cause.message
@@ -65,17 +68,14 @@ export function PiecesJointes({ requeteId, initialPieces = [], canAdd, ready = t
         <Paperclip className="size-5" aria-hidden="true" />
         Pièces jointes
       </h3>
-      {pieces.size ? (
-        <ul className="divide-y">
+      {pieces.size || remaining.length ? (
+        <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,12rem),1fr))] gap-3">
           {Array.from(pieces.values(), (piece) => (
-            <li key={piece.id} className="flex items-center justify-between gap-3 py-2">
-              <a href={`${baseUrl}/${piece.id}`} download={piece.nom}
-                className="inline-flex min-w-0 items-center gap-2 hover:underline">
-                <Download className="size-4 shrink-0" aria-hidden="true" />
-                <span className="break-all">{piece.nom}</span>
-              </a>
-              <span className="shrink-0 text-sm text-muted-foreground">{formatFileSize(piece.taille)}</span>
-            </li>
+            <CartePieceJointe key={piece.id} piece={piece} downloadUrl={`${baseUrl}/${piece.id}`} />
+          ))}
+          {remaining.map(({ id, file }, index) => (
+            <CartePieceJointe key={id} piece={{ id, nom: file.name, taille: file.size }}
+              status={id === uploading ? "Envoi en cours…" : error && index === 0 ? "Échec de l’envoi" : "En attente"} />
           ))}
         </ul>
       ) : <p className="text-sm text-muted-foreground">Aucune pièce jointe.</p>}
@@ -93,7 +93,7 @@ export function PiecesJointes({ requeteId, initialPieces = [], canAdd, ready = t
           <p id={inputId + "-help"} className="text-sm text-muted-foreground">
             Les fichiers sont enregistrés dès la sélection. Maximum {MAX_FILE_MIB} Mo par fichier.
           </p>
-          {uploading && <p role="status" className="text-sm">Envoi de {uploading}…</p>}
+          {uploading && <p role="status" className="sr-only">Envoi de {remaining[0]?.file.name}…</p>}
           {error && remaining.length > 0 && (
             <div className="space-y-2">
               <p role="alert" className="text-sm text-destructive">{remaining[0].file.name} — {error}</p>

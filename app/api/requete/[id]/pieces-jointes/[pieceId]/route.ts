@@ -1,3 +1,4 @@
+import { makeAttachmentThumbnail } from "@/lib/piece-jointe-thumbnail";
 import { Prisma } from "@prisma/client";
 import { validate as isUuid } from "uuid";
 import { auditedMutation, auditRead } from "@/lib/audit";
@@ -17,7 +18,7 @@ function errorResponse(error: unknown) {
   return Response.json({ error: "Impossible de traiter la pièce jointe." }, { status: 500 });
 }
 
-export async function GET(_request: Request, { params }: Context) {
+export async function GET(request: Request, { params }: Context) {
   try {
     await requirePermission("/requete", "read");
     const { id, pieceId } = await params;
@@ -26,6 +27,18 @@ export async function GET(_request: Request, { params }: Context) {
       select: { nom: true, fichier: true },
     });
     if (!piece) throw new AttachmentError("Pièce jointe introuvable.", 404);
+
+    if (new URL(request.url).searchParams.get("apercu") === "1") {
+      const thumbnail = await makeAttachmentThumbnail(piece.fichier);
+      if (!thumbnail) throw new AttachmentError("Miniature indisponible.", 415);
+      return new Response(new Uint8Array(thumbnail), {
+        headers: {
+          "Content-Type": "image/webp",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff",
+        },
+      });
+    }
 
     await auditRead({
       entity: "Requete", entityId: id, route: `/requete/detail/${id}/pieces-jointes/${pieceId}`,
