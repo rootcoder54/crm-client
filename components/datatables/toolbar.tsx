@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/tooltip";
 import DataTableFilter from "./data-filter";
 import DateFilter from "./date-table-filter";
+import { cn } from "@/lib/utils";
+import Link from "next/link";
 
 interface DataTableToolbarProps<TData> {
   table: Table<TData>;
@@ -61,6 +63,8 @@ function DataToolBar<TData>({
   popFilter,
   dateChose,
   dateChoseTitle,
+  isHeader,
+  selectAction,
 }: DataTableToolbarProps<TData>) {
   const isFiltered =
     table.getState().columnFilters.length > 0 ||
@@ -69,65 +73,109 @@ function DataToolBar<TData>({
 
   const filtreValeur = safeGetColumn(table, searchId ?? "");
 
+  const deselectRows = () => {
+    table.setRowSelection({});
+  };
+
   return (
-    <div className="flex items-center justify-start flex-wrap gap-3 px-3 pb-3 border-b my-4">
-      {(globalSearch || filtreValeur) && (
-        <Input
-          placeholder={`${searchPlaceholder ?? "Filter"}`}
-          aria-label={searchPlaceholder ?? "Rechercher"}
-          value={
-            globalSearch
-              ? (table.getState().globalFilter ?? "")
-              : ((filtreValeur?.getFilterValue() as string) ?? "")
-          }
-          onChange={(event) =>
-            globalSearch
-              ? table.setGlobalFilter(event.target.value)
-              : filtreValeur?.setFilterValue(event.target.value)
-          }
-          className="max-w-sm"
-        />
-      )}
-      <div className="flex flex-row gap-2">
-        {filtreValeur &&
-          popFilter &&
-          popFilter.map((filter, index) => (
-            <DataTableFilter
-              key={index}
-              column={safeGetColumn(table, filter.dataFilter) ?? undefined}
-              title={filter.dataFilter}
-              icon={filter.icon}
-              options={filter.options ?? []}
-            />
-          ))}
-        {filtreValeur && dateChose && (
-          <DateFilter
-            column={safeGetColumn(table, dateChose) ?? undefined}
-            title={dateChoseTitle}
+    <div className="flex flex-col gap-3 px-3 pb-3 border-b my-4">
+      <div className="flex items-center justify-start flex-wrap gap-3 px-3 my-4">
+        {(globalSearch || filtreValeur) && (
+          <Input
+            placeholder={`${searchPlaceholder ?? "Filter"}`}
+            aria-label={searchPlaceholder ?? "Rechercher"}
+            value={
+              globalSearch
+                ? (table.getState().globalFilter ?? "")
+                : ((filtreValeur?.getFilterValue() as string) ?? "")
+            }
+            onChange={(event) =>
+              globalSearch
+                ? table.setGlobalFilter(event.target.value)
+                : filtreValeur?.setFilterValue(event.target.value)
+            }
+            className="max-w-sm"
           />
         )}
-        {isFiltered && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="danger"
-                onClick={() => {
-                  table.setGlobalFilter("");
-                  table.resetColumnFilters();
-                  table.resetSorting();
-                  table.setPageIndex(0);
-                }}
-                className="h-8 px-2 lg:px-3"
-              >
-                <X />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>
-              <p>Effacer les filtres</p>
-            </TooltipContent>
-          </Tooltip>
-        )}
+        <div className="flex flex-row gap-2">
+          {filtreValeur &&
+            popFilter &&
+            popFilter.map((filter, index) => (
+              <DataTableFilter
+                key={index}
+                column={safeGetColumn(table, filter.dataFilter) ?? undefined}
+                title={filter.dataFilter}
+                icon={filter.icon}
+                options={filter.options ?? []}
+              />
+            ))}
+          {filtreValeur && dateChose && (
+            <DateFilter
+              column={safeGetColumn(table, dateChose) ?? undefined}
+              title={dateChoseTitle}
+            />
+          )}
+          {isFiltered && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="danger"
+                  onClick={() => {
+                    table.setGlobalFilter("");
+                    table.resetColumnFilters();
+                    table.resetSorting();
+                    table.setPageIndex(0);
+                  }}
+                  className="h-8 px-2 lg:px-3"
+                >
+                  <X />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p>Effacer les filtres</p>
+              </TooltipContent>
+            </Tooltip>
+          )}
+        </div>
       </div>
+      {table.getFilteredSelectedRowModel().rows.length !== 0 && (
+        <div>
+          {selectAction && !isHeader && (
+            <div className="flex items-center justify-end gap-2 px-5">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant={"outline"}
+                    size={"icon"}
+                    className="size-8"
+                    onClick={deselectRows}
+                    aria-label="Annuler la sélection"
+                  >
+                    <X />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>Déselectionné</p>
+                </TooltipContent>
+              </Tooltip>
+              {selectAction.map((act, index) => (
+                <Button
+                  key={index}
+                  variant={act.variantbtn}
+                  asChild
+                  size="sm"
+                  className={cn(act.hide && "hidden")}
+                >
+                  <Link href={act.url} className="dark:text-foreground">
+                    {act.icon}
+                    <span className="sr-only md:not-sr-only">{act.label}</span>
+                  </Link>
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
