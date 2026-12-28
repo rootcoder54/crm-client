@@ -13,7 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { getItemsByRequete } from "@/services/itemIntervention.service";
+import { deleteItemsIntervention, getItemsByRequete } from "@/services/itemIntervention.service";
 import { DataTable } from "../datatables";
 import { LoaderOne } from "../ui/loader";
 import { format } from "date-fns";
@@ -39,6 +39,7 @@ type Item = {
 type RequeteDetail = Requete & { piecesJointes: PieceJointe[] };
 
 const DetailRequete = ({ requete }: { requete: RequeteDetail }) => {
+  const canDeleteItems = usePermission("/requete", "delete", "requete_intervention");
   const canCreate = usePermission("/requete", "create");
   const canDelete = usePermission("/requete", "delete", "requete_delete");
   const canClose = usePermission("/requete", "update", "requete_cloture");
@@ -50,7 +51,6 @@ const DetailRequete = ({ requete }: { requete: RequeteDetail }) => {
   );
   const [items, setitems] = useState<Item[]>();
   const [client, setClient] = useState<string>();
-  const [selectedId, setSelectedId] = useState<string>("");
   const [interventionID, setInterventionID] = useState<string>("");
 
   useEffect(() => {
@@ -303,15 +303,22 @@ const DetailRequete = ({ requete }: { requete: RequeteDetail }) => {
                 data={items || []}
                 notData="Pas d'intervention enregistré"
                 hideList={["interventionId"]}
-                onRowSelect={(id) => setSelectedId(id)}
                 searchId="description"
                 searchPlaceholder="Recherche description ..."
                 selectAction={[
                   {
                     label: "Supprimer",
                     icon: <Trash2 />,
-                    url: `/requete/intervention/${requete.id}/delete/${selectedId}`,
+                    url: (rowId) => `/requete/intervention/${requete.id}/delete/${rowId}`,
                     variantbtn: "danger",
+                    hide: !canDeleteItems || !!requete.dateCloture || requete.etat === "CLOTURER",
+                    multiple: {
+                      description: "Les lignes d’intervention sélectionnées seront définitivement supprimées de cette requête.",
+                      run: async (ids) => {
+                        await deleteItemsIntervention(ids, requete.id);
+                        setitems((previous) => previous?.filter((item) => !ids.includes(item.id)));
+                      },
+                    },
                   },
                 ]}
                 storageKey="intervention-datatable"

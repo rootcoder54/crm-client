@@ -1,6 +1,7 @@
 "use server";
 import { prisma } from "@/lib/db";
-import { auditedMutation } from "@/lib/audit";
+import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
+import { requirePermission } from "@/lib/permissions";
 
 export async function createArticle(data: {
   titre: string;
@@ -26,5 +27,17 @@ export async function updateArticle(
 }
 
 export async function deleteArticle(id: string) {
+  await requirePermission("/frequents", "delete");
   return auditedMutation("DELETE", { entity: "Article", route: "/article" }, (tx) => tx.article.delete({ where: { id } }), (result) => result.id);
+}
+
+export async function deleteArticles(ids: string[]) {
+  const meta = { entity: "Article", route: "/article", permissionRoute: "/frequents" };
+  await auditedSelectionDelete(ids, meta, (tx, selected) => {
+    const where = { id: { in: selected } };
+    return {
+      records: tx.article.findMany({ where, select: { id: true, titre: true } }),
+      remove: tx.article.deleteMany({ where }),
+    };
+  });
 }

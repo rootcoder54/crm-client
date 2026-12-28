@@ -1,6 +1,7 @@
 "use server";
 import { prisma } from "@/lib/db";
-import { auditedMutation } from "@/lib/audit";
+import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
+import { requirePermission } from "@/lib/permissions";
 
 export async function createFacture(data: {
   numero: string;
@@ -63,5 +64,17 @@ export async function updateFacture(
 }
 
 export async function deleteFacture(id: string) {
+  await requirePermission("/facture", "delete");
   return auditedMutation("DELETE", { entity: "Facture", route: "/facture" }, (tx) => tx.facture.delete({ where: { id } }), (result) => result.id);
+}
+
+export async function deleteFactures(ids: string[]) {
+  const meta = { entity: "Facture", route: "/facture" };
+  await auditedSelectionDelete(ids, meta, (tx, selected) => {
+    const where = { id: { in: selected } };
+    return {
+      records: tx.facture.findMany({ where, select: { id: true, numero: true } }),
+      remove: tx.facture.deleteMany({ where }),
+    };
+  });
 }

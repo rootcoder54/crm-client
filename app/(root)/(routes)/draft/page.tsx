@@ -1,11 +1,12 @@
 "use client";
+import { usePermission } from "@/hooks/use-permission";
+import { deleteRequetes } from "@/services/requete.service";
 import { Client, Requete } from "@prisma/client";
 import { AlertCircleIcon, FileBox } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { fetcher } from "@/lib/fetcher";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DataTable } from "@/components/datatables";
-import { useState } from "react";
 import { LoaderOne } from "@/components/ui/loader";
 import Link from "next/link";
 import {
@@ -19,8 +20,9 @@ interface RequeteWithClient extends Requete {
 }
 
 const PageRequete = () => {
-  const [selectedId, setSelectedId] = useState<string>("");
+  const canDelete = usePermission("/requete", "delete", "requete_delete");
   const {
+    refetch,
     isError,
     isPending,
     data: requetes
@@ -78,14 +80,22 @@ const PageRequete = () => {
             {
               label: "Voir",
               icon: <FileBox />,
-              url: `/draft/${selectedId}`,
+              url: (rowId) => `/draft/${rowId}`,
               variantbtn: "blue"
             },
             {
               label: "Supprimer",
               icon: <AlertCircleIcon />,
-              url: `/draft/${selectedId}/delete`,
-              variantbtn: "danger"
+              url: (rowId) => `/draft/${rowId}/delete`,
+              variantbtn: "danger",
+              hide: !canDelete,
+              multiple: {
+                description: "Les brouillons sélectionnés et leurs pièces jointes seront définitivement supprimés.",
+                run: async (ids) => {
+                  await deleteRequetes(ids, { status: "draft" });
+                  await refetch();
+                },
+              },
             }
           ]}
           data={listes}
@@ -132,7 +142,6 @@ const PageRequete = () => {
           ]}
           searchId="sujet"
           searchPlaceholder="Rechercher un sujet..."
-          onRowSelect={(id) => setSelectedId(id)}
           exportName="liste_requetes"
           storageKey="requete-draft-datatable"
         />

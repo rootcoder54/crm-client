@@ -1,6 +1,7 @@
 "use server";
 import { prisma } from "@/lib/db";
-import { auditedMutation } from "@/lib/audit";
+import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
+import { requirePermission } from "@/lib/permissions";
 
 export async function createBase(data: {
   societe: string;
@@ -42,5 +43,18 @@ export async function updateBase(
 }
 
 export async function deleteBase(id: string) {
+  await requirePermission("/client/base", "delete");
   return auditedMutation("DELETE", { entity: "Base", route: "/client/base" }, (tx) => tx.base.delete({ where: { id } }), (result) => result.id);
+}
+
+export async function deleteBases(ids: string[], clientId: string) {
+  if (typeof clientId !== "string" || !clientId) throw new Error("Client requis");
+  const meta = { entity: "Base", route: "/client/base" };
+  await auditedSelectionDelete(ids, meta, (tx, selected) => {
+    const where = { id: { in: selected }, clientId };
+    return {
+      records: tx.base.findMany({ where, select: { id: true, societe: true } }),
+      remove: tx.base.deleteMany({ where }),
+    };
+  });
 }

@@ -1,4 +1,6 @@
 "use client";
+import { usePermission } from "@/hooks/use-permission";
+import { deleteFactures } from "@/services/facture.service";
 
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -21,7 +23,7 @@ import { Button } from "@/components/ui/button";
 type Invoice = Facture & { client: { nomClient: string } | null };
 
 export default function PageFacture() {
-  const [selectedId, setSelectedId] = useState("");
+  const canDelete = usePermission("/facture", "delete");
   const [view, setView] = useState("all");
   useEffect(() => {
     const preset = new URLSearchParams(window.location.search).get("view");
@@ -159,14 +161,22 @@ export default function PageFacture() {
               {
                 label: "Consulter",
                 icon: <Eye />,
-                url: `/facture/details/${selectedId}`,
+                url: (rowId) => `/facture/details/${rowId}`,
                 variantbtn: "outline",
               },
               {
                 label: "Supprimer",
                 icon: <Trash />,
-                url: `/facture/delete/${selectedId}`,
+                url: (rowId) => `/facture/delete/${rowId}`,
                 variantbtn: "danger",
+                hide: !canDelete,
+                multiple: {
+                  description: "Les factures sélectionnées et leurs lignes de facturation seront définitivement supprimées.",
+                  run: async (ids) => {
+                    await deleteFactures(ids);
+                    await refetch();
+                  },
+                },
               },
             ]}
             data={rows}
@@ -197,7 +207,6 @@ export default function PageFacture() {
             dateChoseTitle="Date de facturation"
             searchId="numero"
             searchPlaceholder="Numéro, client, mode de règlement…"
-            onRowSelect={setSelectedId}
             notData="Aucune facture ne correspond à votre recherche"
             storageKey="facture-datatable"
             exportName="liste_factures"

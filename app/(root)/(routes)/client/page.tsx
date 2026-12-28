@@ -1,4 +1,6 @@
 "use client";
+import { usePermission } from "@/hooks/use-permission";
+import { deleteClients } from "@/services/client.service";
 
 import { Metric, PageIntro, FilterTabs } from "@/components/crm/workspace";
 import { Users, Phone, Building2 } from "lucide-react";
@@ -26,9 +28,10 @@ import HeaderPage from "@/components/features/header-page";
 import { Button } from "@/components/ui/button";
 
 const ClientPage = () => {
+  const canDelete = usePermission("/client", "delete");
   const [view, setView] = useState("all");
-  const [selectedId, setSelectedId] = useState<string>("");
   const {
+    refetch,
     isPending,
     isError,
     data: clients
@@ -151,14 +154,22 @@ const ClientPage = () => {
               {
                 label: "Details",
                 icon: <SquarePen />,
-                url: `/client/detail/${selectedId}`,
+                url: (rowId) => `/client/detail/${rowId}`,
                 variantbtn: "outline"
               },
               {
                 label: "Supprimer",
                 icon: <Trash2 />,
-                url: `/client/delete/${selectedId}`,
-                variantbtn: "danger"
+                url: (rowId) => `/client/delete/${rowId}`,
+                variantbtn: "danger",
+                hide: !canDelete,
+                multiple: {
+                  description: "Les données associées à ces clients seront aussi supprimées, y compris leurs contacts, requêtes et factures. Cette action est définitive.",
+                  run: async (ids) => {
+                    await deleteClients(ids);
+                    await refetch();
+                  },
+                },
               }
             ]}
             columnStyles={{
@@ -202,13 +213,11 @@ const ClientPage = () => {
                 options: dataFiltered
               }
             ]}
-            onDoubleClickLink={"/client/detail/" + selectedId}
             dateChose="dateLastVisite"
             dateChoseTitle="Dernière requête"
             searchId="nomClient"
             searchPlaceholder="Nom, téléphone, activité…"
             notData="Aucun client trouvé"
-            onRowSelect={(id) => setSelectedId(id)}
             //exportLien="/api/export/client"
             exportName="liste_clients"
             storageKey="client-datatable"

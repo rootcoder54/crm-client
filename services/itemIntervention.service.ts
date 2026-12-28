@@ -1,6 +1,6 @@
 "use server";
 import { prisma } from "@/lib/db";
-import { auditedMutation } from "@/lib/audit";
+import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
 import { requirePermission } from "@/lib/permissions";
 import { getRequeteById } from "./requete.service";
 
@@ -43,4 +43,22 @@ export async function updateItemIntervention(
 export async function deleteItemIntervention(id: string) {
   await requirePermission("/requete", "delete", "requete_intervention");
   return auditedMutation("DELETE", { entity: "ItemIntervention", route: "/requete/intervention" }, (tx) => tx.itemIntervention.delete({ where: { id } }), (result) => result.id);
+}
+
+export async function deleteItemsIntervention(ids: string[], requeteId: string) {
+  if (typeof requeteId !== "string" || !requeteId) throw new Error("Requête requise");
+  const meta = { entity: "ItemIntervention", route: "/requete/intervention", permissionRoute: "/requete", legacyName: "requete_intervention" };
+  await auditedSelectionDelete(ids, meta, (tx, selected) => {
+    const where = {
+      id: { in: selected },
+      Intervention: {
+        requeteId,
+        requete: { dateCloture: null, OR: [{ etat: null }, { etat: { not: "CLOTURER" } }] },
+      },
+    };
+    return {
+      records: tx.itemIntervention.findMany({ where, select: { id: true } }),
+      remove: tx.itemIntervention.deleteMany({ where }),
+    };
+  });
 }

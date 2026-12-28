@@ -4,14 +4,11 @@ import { Button, buttonVariants } from "../ui/button";
 import { SidebarTrigger } from "../ui/sidebar";
 import { Separator } from "../ui/separator";
 import Link from "next/link";
-import { Table } from "@tanstack/react-table";
-import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
-import { Home, X } from "lucide-react";
+import { Home } from "lucide-react";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
-interface headerprops<TData> {
-  table: Table<TData>;
+interface HeaderProps {
   chemins?: { title: string; url: string }[];
   action?:
     | {
@@ -23,24 +20,10 @@ interface headerprops<TData> {
         target?: boolean;
       }[]
     | React.ReactNode[];
-  selectAction?: {
-    label: string;
-    icon?: React.ReactNode;
-    url: string;
-    variantbtn: VariantProps<typeof buttonVariants>["variant"];
-    hide?: boolean;
-  }[];
+  selectionControls?: React.ReactNode;
 }
 
-function Header<TData>({
-  table,
-  chemins,
-  action,
-  selectAction,
-}: headerprops<TData>) {
-  const deselectRows = () => {
-    table.setRowSelection({});
-  };
+function Header({ chemins, action, selectionControls }: HeaderProps) {
   const ismobile = useIsMobile();
   return (
     <header className="flex sticky top-0 z-35 bg-background/5 backdrop-blur-sm h-(--header-height) shrink-0 items-center gap-2 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-(--header-height)">
@@ -91,26 +74,6 @@ function Header<TData>({
         )}
 
         <div className="ml-auto flex items-center gap-2">
-          {selectAction &&
-            table.getFilteredSelectedRowModel().rows.length !== 0 &&
-            selectAction.length > 0 && (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant={"default"}
-                    size={"icon"}
-                    className="size-8"
-                    onClick={deselectRows}
-                    aria-label="Annuler la sélection"
-                  >
-                    <X />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Déselectionné</p>
-                </TooltipContent>
-              </Tooltip>
-            )}
           {action && (
             <div className="flex items-center gap-2">
               {action.map((act, index) =>
@@ -143,30 +106,7 @@ function Header<TData>({
             </div>
           )}
 
-          {table.getFilteredSelectedRowModel().rows.length !== 0 && (
-            <div className="flex items-center gap-2">
-              {selectAction && (
-                <div className="flex items-center gap-2">
-                  {selectAction.map((act, index) => (
-                    <Button
-                      key={index}
-                      variant={act.variantbtn}
-                      asChild
-                      size="sm"
-                      className={cn(act.hide && "hidden")}
-                    >
-                      <Link href={act.url} className="dark:text-foreground">
-                        {act.icon}
-                        <span className="sr-only md:not-sr-only">
-                          {act.label}
-                        </span>
-                      </Link>
-                    </Button>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
+          {selectionControls}
         </div>
       </div>
     </header>

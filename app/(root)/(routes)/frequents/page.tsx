@@ -1,4 +1,6 @@
 "use client";
+import { usePermission } from "@/hooks/use-permission";
+import { deleteArticles } from "@/services/article.service";
 
 import { DataTable } from "@/components/datatables";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -6,7 +8,6 @@ import { fetcher } from "@/lib/fetcher";
 import { Article } from "@prisma/client";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircleIcon, FileBox, Plus, SquarePen, Trash } from "lucide-react";
-import { useState } from "react";
 import { LoaderOne } from "@/components/ui/loader";
 import Link from "next/link";
 import {
@@ -16,8 +17,9 @@ import {
 } from "@/components/ui/tooltip";
 
 const PageFrequente = () => {
-  const [selectedId, setSelectedId] = useState<string>("");
+  const canDelete = usePermission("/frequents", "delete");
   const {
+    refetch,
     isError,
     isPending,
     data: articles
@@ -79,20 +81,28 @@ const PageFrequente = () => {
             {
               label: "Details",
               icon: <FileBox />,
-              url: `/frequents/details/${selectedId}`,
+              url: (rowId) => `/frequents/details/${rowId}`,
               variantbtn: "blue"
             },
             {
               label: "Editer",
               icon: <SquarePen />,
-              url: `/frequents/edite/${selectedId}`,
+              url: (rowId) => `/frequents/edite/${rowId}`,
               variantbtn: "outline"
             },
             {
               label: "Supprimer",
               icon: <Trash />,
-              url: `/frequents/delete/${selectedId}`,
-              variantbtn: "danger"
+              url: (rowId) => `/frequents/delete/${rowId}`,
+              variantbtn: "danger",
+              hide: !canDelete,
+              multiple: {
+                description: "Les articles sélectionnés seront définitivement supprimés.",
+                run: async (ids) => {
+                  await deleteArticles(ids);
+                  await refetch();
+                },
+              },
             }
           ]}
           columnStyles={{
@@ -118,7 +128,6 @@ const PageFrequente = () => {
           }}
           data={listes || []}
           hideList={["createdAt", "updatedAt", "contenu"]}
-          onRowSelect={(id) => setSelectedId(id)}
           searchId="titre"
           searchPlaceholder="Recherche le titre..."
           storageKey="frequents-datatable"

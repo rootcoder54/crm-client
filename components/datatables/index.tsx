@@ -3,17 +3,17 @@
 import {
   ColumnFiltersState,
   flexRender,
+  functionalUpdate,
   getCoreRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   RowSelectionState,
   SortingState,
+  type Updater,
   useReactTable,
   VisibilityState,
 } from "@tanstack/react-table";
-
-import { useOnClickOutside } from "usehooks-ts";
 
 import {
   Table,
@@ -23,7 +23,11 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Popover, PopoverContent } from "@/components/ui/popover";
+import {
+  ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import { SelectionActions, SelectionConfirmation, type PendingAction, type SelectionAction } from "./selection-actions";
+import { nextActiveRow, restoredRowIndex } from "./selection-state";
 import React, { useEffect, useRef } from "react";
 import DataToolBar from "./toolbar";
 import { useTableStorage } from "./use-table-storage";
@@ -31,7 +35,6 @@ import { buildColumns } from "./columns";
 import { VariantProps } from "class-variance-authority";
 import { Button, buttonVariants } from "@/components/ui/button";
 import Header from "./header";
-import Link from "next/link";
 import {
   ChevronLeft,
   ChevronRight,
@@ -43,7 +46,7 @@ import { RiFileExcel2Line } from "react-icons/ri";
 import { dateRangeFilter } from "./dateRangeFilter";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { DataTableEmptyState, type DataTableEmptyConfig } from "./empty-state";
 import { printFilteredTable, type PrintTableConfig } from "@/lib/print-filtered-table";
 import { Printer } from "lucide-react";
@@ -72,13 +75,7 @@ interface DataTableProps<TData extends Record<string, unknown>> {
     target?: boolean;
   }[]
   | React.ReactNode[];
-  selectAction?: {
-    label: string;
-    icon?: React.ReactNode;
-    url: string;
-    variantbtn: VariantProps<typeof buttonVariants>["variant"];
-    hide?: boolean;
-  }[];
+  selectAction?: (SelectionAction & { hide?: boolean | ((row: TData) => boolean) })[];
   popFilter?: {
     dataFilter: string;
     icon?: React.ReactNode;
@@ -130,7 +127,11 @@ export function DataTable<TData extends Record<string, unknown>>({
   headerEmpty,
 }: DataTableProps<TData>) {
   const tableRef = useRef<HTMLTableElement>(null);
-  const headerRef = useRef<HTMLDivElement>(null);
+  const scrollSpace = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
+  const selectionKey = `${storageKey}:${pathname}`;
+  const restoredFocus = useRef<string | null>(null);
+  const contextRow = useRef<string | null>(null);
   const [sorting, setSorting] = useTableStorage<SortingState>(
     `${storageKey}-sorting`,
     [],
@@ -139,18 +140,25 @@ export function DataTable<TData extends Record<string, unknown>>({
     `${storageKey}-filters`,
     [],
   );
-  const [pagination, setPagination] = useTableStorage(
+  const [pagination, setPagination, paginationReady] = useTableStorage(
     `${storageKey}-pagination`,
     { pageIndex: 0, pageSize: 10 },
   );
-  const [rowSelection, setRowSelection] = useTableStorage<RowSelectionState>(
-    `${storageKey}-row-selection`,
+  const [rowSelection, setRowSelection, selectionReady] = useTableStorage<RowSelectionState>(
+    `${selectionKey}-row-selection`,
     {},
+    `${storageKey}-row-selection`,
   );
-  const [open, setOpen] = React.useState(false);
-  const [position, setPosition] = React.useState({ x: 0, y: 0 });
+  const [activeId, setActiveId, focusReady] = useTableStorage<string | null>(
+    `${selectionKey}-active-row`, null,
+  );
+  const ready = selectionReady && focusReady && paginationReady;
+  const [pendingAction, setPendingAction] = React.useState<PendingAction | null>(null);
 
-  const columns = buildColumns(data, columnStyles, dateChose ? [dateChose] : []);
+  const columns = React.useMemo(
+    () => buildColumns(data, columnStyles, dateChose ? [dateChose] : []),
+    [data, columnStyles, dateChose],
+  );
 
   const initialVisibility: VisibilityState = hideList
     ? hideList.reduce((acc, key) => ({ ...acc, [key]: false }), {})
@@ -162,18 +170,34 @@ export function DataTable<TData extends Record<string, unknown>>({
     });
 
   const router = useRouter();
-  const [globalFilter, setGlobalFilter] = React.useState("");
+  const [globalFilter, setGlobalFilter] = useTableStorage(`${selectionKey}-search`, "");
+
+  function updateSelection(change: Updater<RowSelectionState>) {
+    restoredFocus.current = selectionKey;
+    const next = functionalUpdate(change, rowSelection);
+    setActiveId(nextActiveRow(rowSelection, next, activeId));
+    setRowSelection(next);
+  }
+
+  function rememberRow(id: string) {
+    restoredFocus.current = selectionKey;
+    if (!rowSelection[id]) setRowSelection({ [id]: true });
+    setActiveId(id);
+  }
+
+  const resetPage = () => setPagination((page) => ({ ...page, pageIndex: 0 }));
 
   const table = useReactTable({
     data,
     columns,
-    onSortingChange: setSorting,
-    enableRowSelection: true,
-    enableMultiRowSelection: false,
-    onColumnFiltersChange: setColumnFilters,
+    onSortingChange: (change) => { setSorting(change); resetPage(); },
+    enableRowSelection: ready,
+    enableMultiRowSelection: true,
+    autoResetPageIndex: false,
+    onColumnFiltersChange: (change) => { setColumnFilters(change); resetPage(); },
     getRowId: (row) => String(row.id),
     getCoreRowModel: getCoreRowModel(),
-    onGlobalFilterChange: setGlobalFilter,
+    onGlobalFilterChange: (change) => { setGlobalFilter(change); resetPage(); },
     globalFilterFn: "includesString",
     getPaginationRowModel: getPaginationRowModel(),
     onPaginationChange: setPagination,
@@ -183,7 +207,7 @@ export function DataTable<TData extends Record<string, unknown>>({
     filterFns: {
       dateRange: dateRangeFilter,
     },
-    onRowSelectionChange: setRowSelection,
+    onRowSelectionChange: updateSelection,
     state: {
       sorting,
       globalFilter,
@@ -194,32 +218,68 @@ export function DataTable<TData extends Record<string, unknown>>({
     },
   });
 
-  /*useOnClickOutside(tableRef as React.RefObject<HTMLElement>, (event) => {
-    if (headerRef.current && headerRef.current.contains(event.target as Node)) {
-      return;
-    }
-    table.resetRowSelection();
-  });*/
-
+  const selectedRows = table.getFilteredSelectedRowModel().rows;
+  const selectedIds = selectedRows.map((row) => row.id);
+  const hiddenCount = table.getSelectedRowModel().rows.length - selectedIds.length;
+  const singleId = selectedIds.length === 1 ? selectedIds[0] : "";
   useEffect(() => {
-    const selectedRows = table.getSelectedRowModel().rows;
-    //console.log("Selected Rows:", selectedRows);
-    if (selectedRows.length > 0) {
-      const selectedId = selectedRows[0].getValue("id") as string;
-      if (onRowSelect) onRowSelect(selectedId);
-    }
-  }, [rowSelection, onRowSelect, table]);
+    if (singleId) onRowSelect?.(singleId);
+  }, [onRowSelect, singleId]);
 
-  const filteredRowCount = table.getFilteredRowModel().rows.length;
+  const orderedRows = table.getPrePaginationRowModel().rows;
+  const filteredRowCount = orderedRows.length;
   const pageCount = table.getPageCount();
   const hasActiveFilters = Boolean(globalFilter) || columnFilters.length > 0;
 
-  // A saved page can become invalid after deleting rows or applying a filter.
-  // Keep it in range so existing records never appear as an empty dataset.
   useEffect(() => {
+    if (!ready || !data.length) return;
+    if (restoredFocus.current !== selectionKey) {
+      const index = restoredRowIndex(orderedRows, rowSelection, activeId);
+      if (index >= 0) {
+        const page = Math.floor(index / pagination.pageSize);
+        if (page !== pagination.pageIndex) {
+          table.setPageIndex(page);
+          return;
+        }
+        const id = orderedRows[index].id;
+        const frame = requestAnimationFrame(() => {
+          const row = tableRef.current?.querySelector<HTMLTableRowElement>(`tr[data-row-id="${CSS.escape(id)}"]`);
+          if (row && scrollSpace.current) {
+            // The last rows also need enough space below them to reach the middle of the screen.
+            const rect = row.getBoundingClientRect();
+            const pageBottom = document.documentElement.scrollHeight - window.scrollY;
+            const gap = (window.innerHeight - rect.height) / 2 - (pageBottom - rect.bottom);
+            if (gap > 0) scrollSpace.current.style.height = `${Math.ceil(gap)}px`;
+            row.focus({ preventScroll: true });
+            row.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+          }
+          restoredFocus.current = selectionKey;
+        });
+        return () => cancelAnimationFrame(frame);
+      }
+      restoredFocus.current = selectionKey;
+    }
     const lastPage = Math.max(0, pageCount - 1);
     if (pagination.pageIndex > lastPage) table.setPageIndex(lastPage);
-  }, [pageCount, pagination.pageIndex, table]);
+  }, [selectionKey, ready, data.length, activeId,
+    rowSelection, orderedRows, pagination, pageCount, table]);
+
+  const actions = (selectAction ?? []).filter(({ hide }) =>
+    typeof hide === "function" ? !selectedRows.some((row) => hide(row.original)) : !hide,
+  );
+  const selectionControls = (selectedIds.length > 0 || hiddenCount > 0) && (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      <span className="text-sm" role="status">
+        {selectedIds.length} ligne{selectedIds.length > 1 ? "s" : ""} sélectionnée{selectedIds.length > 1 ? "s" : ""}
+        {hiddenCount > 0 && ` (+${hiddenCount} hors filtre)`}
+      </span>
+      <Button variant="outline" size="icon" className="size-8" title="Effacer la sélection"
+        aria-label="Effacer la sélection" onClick={() => table.resetRowSelection(true)}>
+        <X />
+      </Button>
+      <SelectionActions actions={actions} ids={selectedIds} onMultiple={setPendingAction} />
+    </div>
+  );
 
   const resetFilters = () => {
     table.setGlobalFilter("");
@@ -278,75 +338,20 @@ export function DataTable<TData extends Record<string, unknown>>({
 
   return (
     <div className="w-full pb-5">
-      <div className="w-full" ref={headerRef}>
-        {isHeader && (
-          <Header
-            table={table}
-            chemins={chemins}
-            action={action}
-            selectAction={selectAction}
-          />
-        )}
-      </div>
-
-      {selectAction && (
-        <Popover open={open} onOpenChange={setOpen}>
-          <PopoverContent
-            side="right"
-            align="start"
-            className="p-2 w-40 absolute"
-            style={{
-              top: position.y,
-              left: position.x,
-              transform: "translate(1%, 1%)",
-            }}
-          >
-            <div className="flex flex-col space-y-1">
-              <>
-                {selectAction.map(
-                  (actionItem, index) =>
-                    !actionItem.hide && (
-                      <Link key={index} href={actionItem.url}>
-                        <Button
-                          variant={"ghost"}
-                          className="w-full justify-start"
-                        >
-                          {actionItem.icon && (
-                            <span className="mr-2">{actionItem.icon}</span>
-                          )}{" "}
-                          {actionItem.label}
-                        </Button>
-                      </Link>
-                    ),
-                )}
-              </>
-              <Button
-                variant={"ghost"}
-                className="w-full justify-start text-green-600 hover:bg-green-600/10 hover:text-green-600 dark:text-white"
-                onClick={exportExcel}
-              >
-                <span className="mr-2">
-                  <RiFileExcel2Line />
-                </span>
-                Excel
-              </Button>
-              <Button
-                variant={"ghost"}
-                onClick={() => {
-                  setOpen(false);
-                  table.resetRowSelection();
-                }}
-                className="w-full justify-start text-red-600 hover:bg-red-400/10 hover:text-red-600 dark:text-white"
-              >
-                <span className="mr-2">
-                  {" "}
-                  <X />
-                </span>
-                <span>Annuler</span>
-              </Button>
-            </div>
-          </PopoverContent>
-        </Popover>
+      {isHeader && <Header chemins={chemins} action={action} selectionControls={selectionControls} />}
+      {pendingAction && (
+        <SelectionConfirmation
+          action={pendingAction}
+          onCancel={() => setPendingAction(null)}
+          onDone={(ids) => {
+            table.setRowSelection((previous) => {
+              const next = { ...previous };
+              ids.forEach((id) => delete next[id]);
+              return next;
+            });
+            setPendingAction(null);
+          }}
+        />
       )}
       <div className="space-y-3 px-3">
         {titre && <h2 className="text-xl pt-5 font-bold">{titre}</h2>}
@@ -361,8 +366,7 @@ export function DataTable<TData extends Record<string, unknown>>({
           popFilter={popFilter}
           dateChose={dateChose}
           dateChoseTitle={dateChoseTitle}
-          selectAction={selectAction}
-          isHeader={isHeader}
+          selectionControls={!isHeader && selectionControls}
         />
         <div className="flex items-center justify-between flex-wrap gap-3 px-3 pb-3">
           <p className="text-sm text-muted-foreground" aria-live="polite">
@@ -394,87 +398,101 @@ export function DataTable<TData extends Record<string, unknown>>({
             )}
           </div>
         </div>
-        <Table className="border-y w-full" ref={tableRef}>
-          <TableHeader className="bg-stone-600/30">
-            {table.getHeaderGroups().map((headerGroup) => (
-              <TableRow
-                key={headerGroup.id}
-                className="w-full hover:bg-stone-600/10"
-              >
-                {headerGroup.headers.length > 1
-                  ? headerGroup.headers.map((header, index) => {
-                    return (
-                      <TableHead
-                        key={header.id}
-                        className={cn(index !== 0 && "border-r")}
-                      >
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(
-                            header.column.columnDef.header,
-                            header.getContext(),
-                          )}
-                      </TableHead>
-                    );
-                  })
-                  : headerEmpty &&
-                  headerEmpty.map((header, index) => {
-                    return (
-                      <TableHead key={index} className={cn("border-r")}>
-                        <span>{header.nom}</span>
-                      </TableHead>
-                    );
-                  })}
-              </TableRow>
-            ))}
-          </TableHeader>
-          <TableBody>
-            {table.getRowModel().rows?.length
-              ? table.getRowModel().rows.map((row) => (
+        <ContextMenu modal={false} onOpenChange={(open) => {
+          if (open && contextRow.current) rememberRow(contextRow.current);
+        }}>
+          <Table className="border-y w-full" ref={tableRef}>
+            <TableHeader className="bg-stone-600/30">
+              {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow
-                  key={row.id}
-                  className="cursor-pointer w-full h-8"
-                  data-state={row.getIsSelected() && "selected"}
-                  onClick={(event) => {
-                    if (
-                      (event.target as HTMLElement).closest(
-                        "a, button, input, [role=checkbox]",
-                      )
-                    )
-                      return;
-                    table.setRowSelection({ [row.id]: true });
-                  }}
-                  onDoubleClick={(event) => {
-                    event.preventDefault();
-                    if (rowHref) router.push(rowHref(row.original));
-                    else if (onDoubleClickLink)
-                      router.push(onDoubleClickLink);
-                  }}
-                  onContextMenu={(event) => {
-                    event.preventDefault();
-                    table.setRowSelection({ [row.id]: true });
-                    setOpen(true);
-                    setPosition({ x: event.clientX, y: event.clientY });
-                  }}
+                  key={headerGroup.id}
+                  className="w-full hover:bg-stone-600/10"
                 >
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell
-                      key={cell.id}
-                      className={cn(
-                        cell.column.getIndex() !== 0 && "border-r",
-                      )}
-                    >
-                      {flexRender(
-                        cell.column.columnDef.cell,
-                        cell.getContext(),
-                      )}
-                    </TableCell>
-                  ))}
+                  {headerGroup.headers.length > 1
+                    ? headerGroup.headers.map((header, index) => {
+                      return (
+                        <TableHead
+                          key={header.id}
+                          className={cn(index !== 0 && "border-r")}
+                        >
+                          {header.isPlaceholder
+                            ? null
+                            : flexRender(
+                              header.column.columnDef.header,
+                              header.getContext(),
+                            )}
+                        </TableHead>
+                      );
+                    })
+                    : headerEmpty &&
+                    headerEmpty.map((header, index) => {
+                      return (
+                        <TableHead key={index} className={cn("border-r")}>
+                          <span>{header.nom}</span>
+                        </TableHead>
+                      );
+                    })}
                 </TableRow>
-              ))
-              : null}
-          </TableBody>
-        </Table>
+              ))}
+            </TableHeader>
+            <ContextMenuTrigger disabled={!selectAction || !ready} asChild>
+              <TableBody>
+                {table.getRowModel().rows?.length
+                  ? table.getRowModel().rows.map((row) => (
+                    <TableRow
+                      key={row.id}
+                      className="cursor-pointer w-full h-8"
+                      data-row-id={row.id}
+                      tabIndex={-1}
+                      aria-selected={row.getIsSelected()}
+                      data-state={row.getIsSelected() && "selected"}
+                      onClickCapture={(event) => {
+                        if ((event.target as Element).closest("a[href]")) rememberRow(row.id);
+                      }}
+                      onClick={(event) => {
+                        if (!row.getCanSelect() || (event.target as Element).closest("a, button, input, [role=checkbox]")) return;
+                        if (event.ctrlKey || event.metaKey) row.toggleSelected();
+                        else table.setRowSelection({ [row.id]: true });
+                      }}
+                      onDoubleClick={(event) => {
+                        if ((event.target as Element).closest("a, button, input, [role=checkbox]")) return;
+                        const href = rowHref?.(row.original) ?? onDoubleClickLink;
+                        if (href) {
+                          rememberRow(row.id);
+                          router.push(href);
+                        }
+                      }}
+                      onPointerDownCapture={() => { contextRow.current = row.id; }}
+                      onContextMenuCapture={() => { contextRow.current = row.id; }}
+                    >
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell
+                          key={cell.id}
+                          className={cn(
+                            cell.column.getIndex() !== 0 && "border-r",
+                          )}
+                        >
+                          {flexRender(
+                            cell.column.columnDef.cell,
+                            cell.getContext(),
+                          )}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))
+                  : null}
+              </TableBody>
+            </ContextMenuTrigger>
+          </Table>
+          {selectAction && (
+            <ContextMenuContent aria-label="Actions sur la sélection">
+              <SelectionActions actions={actions} ids={selectedIds} onMultiple={setPendingAction} inMenu />
+              <ContextMenuSeparator />
+              <ContextMenuItem onSelect={exportExcel}><RiFileExcel2Line />Excel</ContextMenuItem>
+              <ContextMenuItem onSelect={() => table.resetRowSelection(true)}><X />Effacer la sélection</ContextMenuItem>
+            </ContextMenuContent>
+          )}
+        </ContextMenu>
         {!table.getRowModel().rows.length && (
           <div className="border-b">
             <DataTableEmptyState
@@ -536,6 +554,7 @@ export function DataTable<TData extends Record<string, unknown>>({
           )}
         </div>
       </div>
+      <div ref={scrollSpace} key={`${selectionKey}-${pagination.pageIndex}`} aria-hidden="true" />
     </div>
   );
 }
