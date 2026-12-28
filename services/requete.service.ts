@@ -1,6 +1,6 @@
 "use server";
 import { prisma } from "@/lib/db";
-import { auditedMutation } from "@/lib/audit";
+import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
 import { Prisma, type Requete } from "@prisma/client";
 import { z } from "zod";
 import { requirePermission } from "@/lib/permissions";
@@ -164,4 +164,19 @@ export async function clotureRequete(id: string, date: Date, etat: string) {
 export async function deleteRequete(id: string) {
   await requirePermission("/requete", "delete", "requete_delete");
   return auditedMutation("DELETE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.delete({ where: { id } }), (result) => result.id);
+}
+
+export async function deleteRequetes(ids: string[], scope: { status: "submitted" | "draft" } | { clientId: string }) {
+  const filter = z.union([
+    z.object({ status: z.enum(["submitted", "draft"]) }),
+    z.object({ clientId: z.string().min(1) }),
+  ]).parse(scope);
+  const meta = { entity: "Requete", route: "/requete", legacyName: "requete_delete" };
+  await auditedSelectionDelete(ids, meta, (tx, selected) => {
+    const where = { id: { in: selected }, ...filter };
+    return {
+      records: tx.requete.findMany({ where, select: { id: true, sujet: true } }),
+      remove: tx.requete.deleteMany({ where }),
+    };
+  });
 }

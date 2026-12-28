@@ -1,4 +1,6 @@
 "use client";
+import { usePermission } from "@/hooks/use-permission";
+import { deleteVideos } from "@/services/video.service";
 
 import { DataTable } from "@/components/datatables";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -6,7 +8,6 @@ import { fetcher } from "@/lib/fetcher";
 import { Video } from "@prisma/client";
 import { useQuery } from "@tanstack/react-query";
 import { AlertCircleIcon, FileBox, Plus, SquarePen, Trash } from "lucide-react";
-import { useState } from "react";
 import { LoaderOne } from "@/components/ui/loader";
 import Link from "next/link";
 import {
@@ -16,8 +17,9 @@ import {
 } from "@/components/ui/tooltip";
 
 const PageVideoAstuce = () => {
-  const [selectedId, setSelectedId] = useState<string>("");
+  const canDelete = usePermission("/video", "delete");
   const {
+    refetch,
     isError,
     isPending,
     data: videos
@@ -73,20 +75,28 @@ const PageVideoAstuce = () => {
             {
               label: "Details",
               icon: <FileBox />,
-              url: `/video/details/${selectedId}`,
+              url: (rowId) => `/video/details/${rowId}`,
               variantbtn: "blue"
             },
             {
               label: "Editer",
               icon: <SquarePen />,
-              url: `/video/edite/${selectedId}`,
+              url: (rowId) => `/video/edite/${rowId}`,
               variantbtn: "outline"
             },
             {
               label: "Supprimer",
               icon: <Trash />,
-              url: `/video/delete/${selectedId}`,
-              variantbtn: "danger"
+              url: (rowId) => `/video/delete/${rowId}`,
+              variantbtn: "danger",
+              hide: !canDelete,
+              multiple: {
+                description: "Les vidéos sélectionnées seront définitivement supprimées.",
+                run: async (ids) => {
+                  await deleteVideos(ids);
+                  await refetch();
+                },
+              },
             }
           ]}
           columnStyles={{
@@ -112,7 +122,6 @@ const PageVideoAstuce = () => {
           }}
           data={videos || []}
           hideList={["createdAt", "updatedAt", "detail", "url"]}
-          onRowSelect={(id) => setSelectedId(id)}
           searchId="nom"
           searchPlaceholder="Recherche le nom..."
         />

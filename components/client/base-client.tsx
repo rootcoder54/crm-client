@@ -1,8 +1,10 @@
 "use client";
+import { useRouter } from "next/navigation";
+import { usePermission } from "@/hooks/use-permission";
+import { deleteBases } from "@/services/base.service";
 import { Base } from "@prisma/client";
 import { DataTable } from "../datatables";
 import { Plus, Trash2 } from "lucide-react";
-import { useState } from "react";
 
 const BaseClient = ({
   bases,
@@ -11,7 +13,8 @@ const BaseClient = ({
   bases: Base[];
   clientId: string;
 }) => {
-  const [selectedId, setSelectedId] = useState<string>("");
+  const router = useRouter();
+  const canDelete = usePermission("/client/base", "delete");
 
   return (
     <DataTable
@@ -42,8 +45,16 @@ const BaseClient = ({
         {
           label: "Supprimer",
           icon: <Trash2 />,
-          url: `/client/base/${clientId}/delete/${selectedId}`,
+          url: (rowId) => `/client/base/${clientId}/delete/${rowId}`,
           variantbtn: "danger",
+          hide: !canDelete,
+          multiple: {
+            description: "Les bases sélectionnées pour ce client seront définitivement supprimées.",
+            run: async (ids) => {
+              await deleteBases(ids, clientId);
+              router.refresh();
+            },
+          },
         },
       ]}
       data={bases}
@@ -56,7 +67,6 @@ const BaseClient = ({
         "date",
       ]}
       notData="Aucun Base trouvé"
-      onRowSelect={(id) => setSelectedId(id)}
       storageKey="base-datatable"
     />
   );

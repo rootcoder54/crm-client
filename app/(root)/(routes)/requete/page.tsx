@@ -1,4 +1,5 @@
 "use client";
+import { deleteRequetes } from "@/services/requete.service";
 import { Metric, PageIntro, StatusPill } from "@/components/crm/workspace";
 import { formatDate, isUnassigned } from "@/lib/crm-metrics";
 import { Clock3, CheckCircle2, UserRound, RefreshCw } from "lucide-react";
@@ -14,7 +15,6 @@ import { useQuery } from "@tanstack/react-query";
 import { fetcher, FetchError } from "@/lib/fetcher";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DataTable } from "@/components/datatables";
-import { useState } from "react";
 import { LoaderOne } from "@/components/ui/loader";
 import Link from "next/link";
 import Image from "next/image";
@@ -38,9 +38,9 @@ interface RequeteWithClient extends Requete {
 const PageRequete = () => {
   const canDelete = usePermission("/requete", "delete", "requete_delete");
   const canCreate = usePermission("/requete", "create");
-  const [selectedId, setSelectedId] = useState<string>("");
 
   const {
+    refetch,
     isError,
     error,
     isPending,
@@ -129,7 +129,6 @@ const PageRequete = () => {
             }}
             isHeader={false}
             titre="Liste des Requêtes"
-            onDoubleClickLink={`/requete/detail/${selectedId}`}
             action={canCreate ? [
               {
                 label: "Nouvelle Requête",
@@ -142,15 +141,22 @@ const PageRequete = () => {
               {
                 label: "Details",
                 icon: <FileBox />,
-                url: `/requete/detail/${selectedId}`,
+                url: (rowId) => `/requete/detail/${rowId}`,
                 variantbtn: "outline",
               },
               {
                 label: "Supprimer",
                 icon: <Trash />,
-                url: `/requete/delete/${selectedId}`,
+                url: (rowId) => `/requete/delete/${rowId}`,
                 variantbtn: "danger",
                 hide: !canDelete,
+                multiple: {
+                  description: "Les requêtes sélectionnées, leurs interventions et leurs pièces jointes seront définitivement supprimées.",
+                  run: async (ids) => {
+                    await deleteRequetes(ids, { status: "submitted" });
+                    await refetch();
+                  },
+                },
               },
             ]}
             data={requetes}
@@ -277,7 +283,6 @@ const PageRequete = () => {
                 { key: "etat", label: "État" },
               ],
             }}
-            onRowSelect={(id) => setSelectedId(id)}
             exportName="liste_requetes"
             storageKey="requete-datatable"
           />

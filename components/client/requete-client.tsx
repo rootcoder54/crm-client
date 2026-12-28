@@ -1,4 +1,6 @@
 "use client";
+import { usePermission } from "@/hooks/use-permission";
+import { deleteRequetes } from "@/services/requete.service";
 import { Requete } from "@prisma/client";
 import {
   CalendarCheck2,
@@ -10,27 +12,14 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { fetcher } from "@/lib/fetcher";
 import { DataTable } from "@/components/datatables";
-import { useEffect, useState } from "react";
-import { getRequeteById } from "@/services/requete.service";
 import { LoaderOne } from "../ui/loader";
 
 export const RequeteClient = ({ id }: { id: string }) => {
-  const [selectedId, setSelectedId] = useState<string>("");
-  const [isCloture, setIscloture] = useState<boolean>(false);
-  const { data: requetes } = useQuery<Requete[]>({
+  const canDelete = usePermission("/requete", "delete", "requete_delete");
+  const { data: requetes, refetch } = useQuery<Requete[]>({
     queryKey: ["requete-client", id],
     queryFn: () => fetcher(`/api/client/requete/${id}`),
   });
-  useEffect(() => {
-    getRequeteById(selectedId).then((data) => {
-      if (data?.dateCloture) {
-        setIscloture(true);
-      } else {
-        setIscloture(false);
-      }
-    });
-  }, [selectedId]);
-
   if (!requetes) {
     return (
       <div className="h-24 flex items-center w-full justify-center text-center">
@@ -63,27 +52,35 @@ export const RequeteClient = ({ id }: { id: string }) => {
         {
           label: "Interventions",
           icon: <FileArchive />,
-          url: `/requete/intervention/${selectedId}`,
+          url: (rowId) => `/requete/intervention/${rowId}`,
           variantbtn: "blue",
         },
         {
           label: "Clôture",
           icon: <CalendarCheck2 />,
-          url: `/requete/cloture/${selectedId}`,
+          url: (rowId) => `/requete/cloture/${rowId}`,
           variantbtn: "gray",
-          hide: isCloture,
+          hide: (row) => !!row.dateCloture,
         },
         {
           label: "Editer",
           icon: <SquarePen />,
-          url: `/requete/edite/${selectedId}`,
+          url: (rowId) => `/requete/edite/${rowId}`,
           variantbtn: "outline",
         },
         {
           label: "Supprimer",
           icon: <Trash />,
-          url: `/requete/delete/${selectedId}`,
+          url: (rowId) => `/requete/delete/${rowId}`,
           variantbtn: "danger",
+          hide: !canDelete,
+          multiple: {
+            description: "Les requêtes sélectionnées, leurs interventions et leurs pièces jointes seront définitivement supprimées.",
+            run: async (ids) => {
+              await deleteRequetes(ids, { clientId: id });
+              await refetch();
+            },
+          },
         },
       ]}
       data={requetes}
@@ -101,7 +98,6 @@ export const RequeteClient = ({ id }: { id: string }) => {
       ]}
       searchId="sujet"
       searchPlaceholder="Rechercher une requête"
-      onRowSelect={(id) => setSelectedId(id)}
       storageKey="req-datatable"
     />
   );

@@ -1,8 +1,10 @@
 "use client";
+import { useRouter } from "next/navigation";
+import { usePermission } from "@/hooks/use-permission";
+import { deleteItemsIntervention } from "@/services/itemIntervention.service";
 import { Intervention, ItemIntervention, Requete } from "@prisma/client";
 import { DataTable } from "../datatables";
 import { Plus, Trash } from "lucide-react";
-import { useState } from "react";
 
 const InterventionRequete = ({
   requete,
@@ -11,9 +13,8 @@ const InterventionRequete = ({
   requete: Requete & { Intervention: Intervention[] };
   items: ItemIntervention[];
 }) => {
-  const [selectedId, setSelectedId] = useState<string>("");
-  console.log(selectedId);
-  console.log(requete.Intervention);
+  const router = useRouter();
+  const canDeleteItems = usePermission("/requete", "delete", "requete_intervention");
   return (
     <DataTable
       chemins={[
@@ -33,14 +34,20 @@ const InterventionRequete = ({
         {
           label: "Supprimer",
           icon: <Trash />,
-          url: `/requete/intervention/${requete.id}/delete/${selectedId}`,
+          url: (rowId) => `/requete/intervention/${requete.id}/delete/${rowId}`,
           variantbtn: "danger",
-          hide: requete.etat === "CLOTURER"
+          hide: !canDeleteItems || !!requete.dateCloture || requete.etat === "CLOTURER",
+          multiple: {
+            description: "Les lignes d’intervention sélectionnées seront définitivement supprimées de cette requête.",
+            run: async (ids) => {
+              await deleteItemsIntervention(ids, requete.id);
+              router.refresh();
+            },
+          },
         }
       ]}
       data={items}
       hideList={["interventionId"]}
-      onRowSelect={(id) => setSelectedId(id)}
     />
   );
 };

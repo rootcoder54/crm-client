@@ -162,16 +162,20 @@ export function buildColumns<T extends Record<string, unknown>>(
   return [
     {
       id: "select",
+      header: ({ table }) => (
+        <Checkbox
+          aria-label="Sélectionner toutes les lignes de cette page"
+          disabled={!table.getRowModel().rows.some((row) => row.getCanSelect())}
+          checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && "indeterminate")}
+          onCheckedChange={(checked) => table.toggleAllPageRowsSelected(checked === true)}
+        />
+      ),
       cell: ({ row }) => (
         <Checkbox
-          checked={!!row.getIsSelected()}
-          onClick={(event) => {
-            event.stopPropagation();
-
-            row.toggleSelected(true);
-          }}
-          onCheckedChange={(value) => row.toggleSelected(!!value)}
-          aria-label="Select row"
+          checked={row.getIsSelected()}
+          disabled={!row.getCanSelect()}
+          onCheckedChange={(checked) => row.toggleSelected(checked === true)}
+          aria-label={`Sélectionner la ligne ${row.index + 1}`}
           className="data-[state=checked]:border-blue-600 data-[state=checked]:bg-blue-600 data-[state=checked]:text-white dark:data-[state=checked]:border-blue-700 dark:data-[state=checked]:bg-blue-700"
         />
       ),
