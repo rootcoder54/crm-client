@@ -123,7 +123,9 @@ function DataToolBar<TData>({
           )}
         </div>
       </div>
-      {selectionControls && <div className="flex justify-end px-3">{selectionControls}</div>}
+      {selectionControls ?
+        (<div className="flex px-3">{selectionControls}</div>) :
+        (<div className="flex px-3"></div>)}
     </div>
   );
 }

@@ -338,7 +338,7 @@ export function DataTable<TData extends Record<string, unknown>>({
 
   return (
     <div className="w-full pb-5">
-      {isHeader && <Header chemins={chemins} action={action} selectionControls={selectionControls} />}
+      {isHeader && <Header chemins={chemins} action={action} selectionControls={!selectionControls} />}
       {pendingAction && (
         <SelectionConfirmation
           action={pendingAction}
@@ -366,7 +366,7 @@ export function DataTable<TData extends Record<string, unknown>>({
           popFilter={popFilter}
           dateChose={dateChose}
           dateChoseTitle={dateChoseTitle}
-          selectionControls={!isHeader && selectionControls}
+          selectionControls={selectionControls}
         />
         <div className="flex items-center justify-between flex-wrap gap-3 px-3 pb-3">
           <p className="text-sm text-muted-foreground" aria-live="polite">
