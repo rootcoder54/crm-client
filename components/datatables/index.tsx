@@ -63,15 +63,15 @@ interface DataTableProps<TData extends Record<string, unknown>> {
   titre?: string;
   description?: string;
   action?:
-    | {
-        label: string;
-        icon?: React.ReactNode;
-        url: string;
-        variantbtn: VariantProps<typeof buttonVariants>["variant"];
-        hide?: boolean;
-        target?: boolean;
-      }[]
-    | React.ReactNode[];
+  | {
+    label: string;
+    icon?: React.ReactNode;
+    url: string;
+    variantbtn: VariantProps<typeof buttonVariants>["variant"];
+    hide?: boolean;
+    target?: boolean;
+  }[]
+  | React.ReactNode[];
   selectAction?: {
     label: string;
     icon?: React.ReactNode;
@@ -194,12 +194,12 @@ export function DataTable<TData extends Record<string, unknown>>({
     },
   });
 
-  useOnClickOutside(tableRef as React.RefObject<HTMLElement>, (event) => {
+  /*useOnClickOutside(tableRef as React.RefObject<HTMLElement>, (event) => {
     if (headerRef.current && headerRef.current.contains(event.target as Node)) {
       return;
     }
     table.resetRowSelection();
-  });
+  });*/
 
   useEffect(() => {
     const selectedRows = table.getSelectedRowModel().rows;
@@ -353,17 +353,17 @@ export function DataTable<TData extends Record<string, unknown>>({
         {description && <p className="wrap-break-word">{description}</p>}
       </div>
       <div className="overflow-hidden">
-          <DataToolBar
-            globalSearch={globalSearch}
-            table={table}
-            searchId={searchId}
-            searchPlaceholder={searchPlaceholder}
-            popFilter={popFilter}
-            dateChose={dateChose}
-            dateChoseTitle={dateChoseTitle}
-            selectAction={selectAction}
-            isHeader={isHeader}
-          />
+        <DataToolBar
+          globalSearch={globalSearch}
+          table={table}
+          searchId={searchId}
+          searchPlaceholder={searchPlaceholder}
+          popFilter={popFilter}
+          dateChose={dateChose}
+          dateChoseTitle={dateChoseTitle}
+          selectAction={selectAction}
+          isHeader={isHeader}
+        />
         <div className="flex items-center justify-between flex-wrap gap-3 px-3 pb-3">
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {table.getFilteredRowModel().rows.length} résultat(s) correspondant aux filtres
@@ -403,75 +403,75 @@ export function DataTable<TData extends Record<string, unknown>>({
               >
                 {headerGroup.headers.length > 1
                   ? headerGroup.headers.map((header, index) => {
-                      return (
-                        <TableHead
-                          key={header.id}
-                          className={cn(index !== 0 && "border-r")}
-                        >
-                          {header.isPlaceholder
-                            ? null
-                            : flexRender(
-                                header.column.columnDef.header,
-                                header.getContext(),
-                              )}
-                        </TableHead>
-                      );
-                    })
+                    return (
+                      <TableHead
+                        key={header.id}
+                        className={cn(index !== 0 && "border-r")}
+                      >
+                        {header.isPlaceholder
+                          ? null
+                          : flexRender(
+                            header.column.columnDef.header,
+                            header.getContext(),
+                          )}
+                      </TableHead>
+                    );
+                  })
                   : headerEmpty &&
-                    headerEmpty.map((header, index) => {
-                      return (
-                        <TableHead key={index} className={cn("border-r")}>
-                          <span>{header.nom}</span>
-                        </TableHead>
-                      );
-                    })}
+                  headerEmpty.map((header, index) => {
+                    return (
+                      <TableHead key={index} className={cn("border-r")}>
+                        <span>{header.nom}</span>
+                      </TableHead>
+                    );
+                  })}
               </TableRow>
             ))}
           </TableHeader>
           <TableBody>
             {table.getRowModel().rows?.length
               ? table.getRowModel().rows.map((row) => (
-                  <TableRow
-                    key={row.id}
-                    className="cursor-pointer w-full h-8"
-                    data-state={row.getIsSelected() && "selected"}
-                    onClick={(event) => {
-                      if (
-                        (event.target as HTMLElement).closest(
-                          "a, button, input, [role=checkbox]",
-                        )
+                <TableRow
+                  key={row.id}
+                  className="cursor-pointer w-full h-8"
+                  data-state={row.getIsSelected() && "selected"}
+                  onClick={(event) => {
+                    if (
+                      (event.target as HTMLElement).closest(
+                        "a, button, input, [role=checkbox]",
                       )
-                        return;
-                      table.setRowSelection({ [row.id]: true });
-                    }}
-                    onDoubleClick={(event) => {
-                      event.preventDefault();
-                      if (rowHref) router.push(rowHref(row.original));
-                      else if (onDoubleClickLink)
-                        router.push(onDoubleClickLink);
-                    }}
-                    onContextMenu={(event) => {
-                      event.preventDefault();
-                      table.setRowSelection({ [row.id]: true });
-                      setOpen(true);
-                      setPosition({ x: event.clientX, y: event.clientY });
-                    }}
-                  >
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell
-                        key={cell.id}
-                        className={cn(
-                          cell.column.getIndex() !== 0 && "border-r",
-                        )}
-                      >
-                        {flexRender(
-                          cell.column.columnDef.cell,
-                          cell.getContext(),
-                        )}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))
+                    )
+                      return;
+                    table.setRowSelection({ [row.id]: true });
+                  }}
+                  onDoubleClick={(event) => {
+                    event.preventDefault();
+                    if (rowHref) router.push(rowHref(row.original));
+                    else if (onDoubleClickLink)
+                      router.push(onDoubleClickLink);
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    table.setRowSelection({ [row.id]: true });
+                    setOpen(true);
+                    setPosition({ x: event.clientX, y: event.clientY });
+                  }}
+                >
+                  {row.getVisibleCells().map((cell) => (
+                    <TableCell
+                      key={cell.id}
+                      className={cn(
+                        cell.column.getIndex() !== 0 && "border-r",
+                      )}
+                    >
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext(),
+                      )}
+                    </TableCell>
+                  ))}
+                </TableRow>
+              ))
               : null}
           </TableBody>
         </Table>
