@@ -46,6 +46,7 @@ import {
 } from "@/lib/invoice-draft";
 import { saveInvoiceDraft } from "@/services/invoice-draft.service";
 import { FactureView } from "./view-facture";
+import { AddClientFacture } from "./add-client";
 
 const STORAGE_KEY = "facture-form-draft";
 const today = () => {
@@ -224,6 +225,7 @@ export function FactureForm() {
                   <h2>Client et informations</h2>
                   <p>Les coordonnées associées à cette facture.</p>
                 </div>
+                <AddClientFacture update={update} reload={refetch} />
                 <Users size={22} />
               </div>
               <div className="crm-form-grid">
@@ -442,7 +444,7 @@ export function FactureForm() {
               )}
               <Button
                 type="button"
-                variant="outline"
+                variant="blue"
                 className="w-full mt-4 h-11 border-dashed"
                 onClick={addLine}
               >
