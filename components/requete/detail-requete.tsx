@@ -293,11 +293,11 @@ const DetailRequete = ({ requete }: { requete: RequeteDetail }) => {
                   icon: "interventions",
                   title: "Aucune intervention enregistrée sur cette requête",
                   description:
-                    "Ajoutez une intervention depuis cette fiche pour garder une trace du travail réalisé.",
-                  action: {
+                    (requete.etat !== "CLOTURER") ? "Ajoutez une intervention depuis cette fiche pour garder une trace du travail réalisé." : "",
+                  action: (requete.etat !== "CLOTURER") ? {
                     label: "Ajouter une intervention",
                     href: "/requete/intervention/" + requete.id + "/add",
-                  },
+                  }:undefined,
                 }}
                 isHeader={false}
                 data={items || []}
