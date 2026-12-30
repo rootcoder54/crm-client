@@ -11,16 +11,19 @@ import {
   AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+type BatchAction = {
+  run: (ids: string[]) => Promise<void | string>;
+  description: string;
+};
+
 export type SelectionAction = {
   label: string;
   icon?: ReactNode;
-  url: string | ((id: string) => string);
   variantbtn: VariantProps<typeof buttonVariants>["variant"];
-  multiple?: {
-    run: (ids: string[]) => Promise<void>;
-    description: string;
-  };
-};
+} & (
+  | { url: string | ((id: string) => string); multiple?: BatchAction }
+  | { url?: never; multiple: BatchAction }
+);
 
 export type PendingAction = NonNullable<SelectionAction["multiple"]> & {
   label: string;
@@ -41,7 +44,7 @@ export function SelectionActions({ actions, ids, inMenu, onMultiple }: {
         <span className={inMenu ? undefined : "sr-only md:not-sr-only"}>{label}</span>
       </>
     );
-    if (ids.length === 1) {
+    if (ids.length === 1 && url) {
       const link = <Link href={typeof url === "function" ? url(ids[0]) : url}>{content}</Link>;
       return inMenu
         ? <ContextMenuItem key={label} asChild>{link}</ContextMenuItem>
@@ -62,21 +65,27 @@ export function SelectionConfirmation({ action, onCancel, onDone }: {
 }) {
   const running = useRef(false);
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState<string>();
+  const count = action.ids.length;
 
   async function confirm() {
     if (running.current) return;
     running.current = true;
     setPending(true);
-    setFailed(false);
+    setError(undefined);
     try {
-      await action.run(action.ids);
-      toast.success(`Action effectuée sur ${action.ids.length} lignes.`);
+      const message = await action.run(action.ids);
+      if (message) {
+        setError(message);
+        return;
+      }
+      toast.success(`Action effectuée sur ${count} ligne${count > 1 ? "s" : ""}.`);
       onDone(action.ids);
     } catch {
+      setError("L’action a échoué. Vérifiez vos droits et actualisez la liste avant de réessayer.");
+    } finally {
       running.current = false;
       setPending(false);
-      setFailed(true);
     }
   }
 
@@ -86,12 +95,14 @@ export function SelectionConfirmation({ action, onCancel, onDone }: {
     }}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>{action.label} les {action.ids.length} lignes sélectionnées ?</AlertDialogTitle>
+          <AlertDialogTitle>
+            {action.label} {count === 1 ? "cet élément" : `les ${count} lignes sélectionnées`} ?
+          </AlertDialogTitle>
           <AlertDialogDescription>{action.description}</AlertDialogDescription>
         </AlertDialogHeader>
-        {failed && (
+        {error && (
           <p role="alert" className="text-sm text-destructive">
-            L’action a échoué. Vérifiez vos droits et actualisez la liste avant de réessayer.
+            {error}
           </p>
         )}
         <AlertDialogFooter>

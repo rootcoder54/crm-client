@@ -89,7 +89,7 @@ function DataToolBar<TData>({
               <DataTableFilter
                 key={index}
                 column={safeGetColumn(table, filter.dataFilter) ?? undefined}
-                title={filter.dataFilter}
+                title={filter.dataFilter.charAt(0).toUpperCase() + filter.dataFilter.slice(1)}
                 icon={filter.icon}
                 options={filter.options ?? []}
               />
@@ -126,7 +126,7 @@ function DataToolBar<TData>({
       <div className="h-10">
         {selectionControls ?
           (<div className="flex px-3">{selectionControls}</div>) :
-          (<div className="flex px-3">{table.getRowModel().rows.length !== 0 ? (<span className="text-sm">Aucune ligne selectionnée</span>) : (<span className="text-sm">Aucune ligne dans le tableau</span>)}</div>)}
+          (<div className="flex px-3">{table.getRowModel().rows.length !== 0 ? (<span className="text-sm">Aucune ligne sélectionnée</span>) : (<span className="text-sm">Aucune ligne dans le tableau</span>)}</div>)}
       </div>
     </div>
   );

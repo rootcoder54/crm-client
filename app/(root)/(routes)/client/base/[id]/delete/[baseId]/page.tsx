@@ -1,18 +1,19 @@
-import DeleteBase from "@/components/client/delete-base";
-import { getBaseById } from "@/services/base.service";
-import { Base } from "@prisma/client";
+import { notFound } from "next/navigation";
+import MoveToTrashDialog from "@/components/crm/move-to-trash-dialog";
+import { deleteBase, getBaseById } from "@/services/base.service";
 
-interface DeleteBaseProps {
-  params: Promise<{ baseId: string }>;
-}
-const DeleteBasePage = async ({ params }: DeleteBaseProps) => {
-  const { baseId } = await params;
-  const base = (await getBaseById(baseId)) as Base;
+export default async function DeletePage({ params }: {
+  params: Promise<{ id: string; baseId: string }>;
+}) {
+  const { id, baseId } = await params;
+  const base = await getBaseById(baseId);
+  if (!base || base.clientId !== id) notFound();
+
   return (
-    <div>
-      <DeleteBase base={base} />
-    </div>
+    <MoveToTrashDialog
+      title={base.societe}
+      returnUrl={`/client/base/${id}`}
+      action={deleteBase.bind(null, baseId)}
+    />
   );
-};
-
-export default DeleteBasePage;
+}

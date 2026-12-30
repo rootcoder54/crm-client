@@ -1,3 +1,4 @@
+import { active } from "@/lib/active-records";
 import { prisma } from "@/lib/db";
 import { NextResponse } from "next/server";
 
@@ -24,6 +25,7 @@ export async function GET(req: Request) {
     ] = await Promise.all([
       prisma.client.findMany({
         where: {
+          ...active.own,
           OR: [
             { nomClient: { contains: q } },
             { sigle: { contains: q } },
@@ -43,6 +45,7 @@ export async function GET(req: Request) {
 
       prisma.contact.findMany({
         where: {
+          ...active.withClient,
           OR: [
             { nom: { contains: q } },
             { telephone: { contains: q } },
@@ -62,6 +65,7 @@ export async function GET(req: Request) {
 
       prisma.contrat.findMany({
         where: {
+          ...active.withClient,
           OR: [{ type: { contains: q } }, { reconduction: { contains: q } }]
         },
         select: {
@@ -76,6 +80,7 @@ export async function GET(req: Request) {
 
       prisma.intervention.findMany({
         where: {
+          ...active.intervention,
           OR: [
             { numero: { contains: q } },
             { service: { contains: q } },
@@ -96,6 +101,7 @@ export async function GET(req: Request) {
 
       prisma.requete.findMany({
         where: {
+          ...active.requete,
           OR: [
             { sujet: { contains: q } },
             { description: { contains: q } },
@@ -118,6 +124,7 @@ export async function GET(req: Request) {
 
       prisma.facture.findMany({
         where: {
+          ...active.withClient,
           OR: [
             { numero: { contains: q } },
             { type: { contains: q } },
@@ -138,6 +145,7 @@ export async function GET(req: Request) {
 
       prisma.video.findMany({
         where: {
+          ...active.own,
           OR: [
             { nom: { contains: q } },
             { description: { contains: q } },
@@ -155,6 +163,7 @@ export async function GET(req: Request) {
 
       prisma.article.findMany({
         where: {
+          ...active.own,
           OR: [
             { titre: { contains: q } },
             { description: { contains: q } },

@@ -1,7 +1,8 @@
 "use server";
 import { prisma } from "@/lib/db";
-import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
-import { requirePermission } from "@/lib/permissions";
+import { active, formFields } from "@/lib/active-records";
+import { moveToTrash } from "@/lib/trash";
+import { auditedMutation } from "@/lib/audit";
 
 export async function createVideo(data: {
   nom: string;
@@ -9,38 +10,46 @@ export async function createVideo(data: {
   url: string;
   description: string;
 }) {
-  return auditedMutation("CREATE", { entity: "Video", route: "/video" }, (tx) => tx.video.create({ data }), (result) => result.id);
+  return auditedMutation("CREATE", { entity: "Video", route: "/video" }, (tx) => tx.video.create({
+    data: {
+      ...formFields(data, ["nom", "detail", "url", "description"]),
+    },
+  }), (result) => result.id);
 }
 
 export async function getVideoById(id: string) {
-  return prisma.video.findUnique({ where: { id } });
+  return prisma.video.findUnique({ where: { id, ...active.own } });
 }
 
 export async function getAllVideos() {
   return prisma.video.findMany({
+    where: active.own,
     orderBy: { createdAt: "desc" },
   });
 }
 
 export async function updateVideo(
   id: string,
-  data: Partial<Omit<Parameters<typeof createVideo>[0], "nom">>
+  data: Partial<Parameters<typeof createVideo>[0]>
 ) {
-  return auditedMutation("UPDATE", { entity: "Video", route: "/video" }, (tx) => tx.video.update({ where: { id }, data }), (result) => result.id);
+  return auditedMutation("UPDATE", { entity: "Video", route: "/video" }, (tx) => tx.video.update({
+    where: { id, ...active.own },
+    data: formFields(data, ["nom", "detail", "url", "description"]),
+  }), (result) => result.id);
 }
 
 export async function deleteVideo(id: string) {
-  await requirePermission("/video", "delete");
-  return auditedMutation("DELETE", { entity: "Video", route: "/video" }, (tx) => tx.video.delete({ where: { id } }), (result) => result.id);
+  const [record] = await moveToTrash("videoId", [id], (tx, selected) =>
+    tx.video.findMany({ where: { id: { in: selected }, ...active.own } }),
+  );
+  return record;
 }
 
 export async function deleteVideos(ids: string[]) {
-  const meta = { entity: "Video", route: "/video" };
-  await auditedSelectionDelete(ids, meta, (tx, selected) => {
-    const where = { id: { in: selected } };
-    return {
-      records: tx.video.findMany({ where, select: { id: true, nom: true } }),
-      remove: tx.video.deleteMany({ where }),
-    };
-  });
+  await moveToTrash("videoId", ids, (tx, selected) =>
+    tx.video.findMany({
+      where: { id: { in: selected }, ...active.own },
+      select: { id: true, nom: true },
+    }),
+  );
 }

@@ -1,18 +1,19 @@
-import DeleteVideo from "@/components/video/delete-video";
-import { getVideoById } from "@/services/video.service";
-import { Video } from "@prisma/client";
+import { notFound } from "next/navigation";
+import MoveToTrashDialog from "@/components/crm/move-to-trash-dialog";
+import { deleteVideo, getVideoById } from "@/services/video.service";
 
-interface pageProps {
+export default async function DeletePage({ params }: {
   params: Promise<{ id: string }>;
-}
-const DeleteVideoPage = async ({ params }: pageProps) => {
+}) {
   const { id } = await params;
-  const video = (await getVideoById(id)) as Video;
-  return (
-    <div>
-      <DeleteVideo video={video} />
-    </div>
-  );
-};
+  const video = await getVideoById(id);
+  if (!video) notFound();
 
-export default DeleteVideoPage;
+  return (
+    <MoveToTrashDialog
+      title={video.nom}
+      returnUrl="/video"
+      action={deleteVideo.bind(null, id)}
+    />
+  );
+}

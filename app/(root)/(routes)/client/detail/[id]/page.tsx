@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import DetailClient from "@/components/client/detail-client";
 import { getClientById } from "@/services/client.service";
 import { getRequetesByClient } from "@/services/requete.service";
@@ -9,12 +10,9 @@ interface pageProps {
 const DetailClientPage = async ({ params }: pageProps) => {
   const { id } = await params;
   const client = await getClientById(id);
-  const requetes = await getRequetesByClient(client?.id || "");
-  return (
-      <div>
-        <DetailClient client={client} requetes={requetes} />{" "}
-      </div>
-  );
+  if (!client) notFound();
+  const requetes = await getRequetesByClient(id);
+  return <DetailClient client={client} requetes={requetes} />;
 };
 
 export default DetailClientPage;

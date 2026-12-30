@@ -1,3 +1,4 @@
+import { active } from "@/lib/active-records";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canAccess } from "@/lib/permissions";
@@ -21,6 +22,7 @@ const indexPages: Record<string, { entity: string; permission: string; title: st
   "/draft": { entity: "Requete", permission: "/requete", title: "Consultation de la page Brouillons" },
   "/employe": { entity: "User", permission: "/employe", title: "Consultation de la page Équipe" },
   "/licence": { entity: "Licence", permission: "/licence", title: "Consultation de la page Licences" },
+  "/corbeille": { entity: "Corbeille", permission: "/corbeille", title: "Consultation de la page Corbeille" },
   "/importation": { entity: "Client", permission: "/importation", title: "Consultation de la page Importations" },
 };
 
@@ -66,15 +68,15 @@ export async function POST(request: Request) {
   // un sujet ou récupérer les titres de fiches auxquelles il n'a pas accès.
   if (detail && entityId) {
     if (entity === "Requete") {
-      const requestRow = await prisma.requete.findUnique({ where: { id: entityId }, select: { sujet: true } });
+      const requestRow = await prisma.requete.findUnique({ where: { id: entityId, ...active.requete }, select: { sujet: true } });
       if (!requestRow) return new NextResponse(null, { status: 404 });
       title = auditMessage("READ", "Requete", requestRow.sujet);
     } else if (entity === "Client") {
-      const client = await prisma.client.findUnique({ where: { id: entityId }, select: { nomClient: true } });
+      const client = await prisma.client.findUnique({ where: { id: entityId, ...active.own }, select: { nomClient: true } });
       if (!client) return new NextResponse(null, { status: 404 });
       title = auditMessage("READ", "Client", client.nomClient);
     } else if (entity === "Facture") {
-      const invoice = await prisma.facture.findUnique({ where: { id: entityId }, select: { numero: true } });
+      const invoice = await prisma.facture.findUnique({ where: { id: entityId, ...active.withClient }, select: { numero: true } });
       if (!invoice) return new NextResponse(null, { status: 404 });
       title = auditMessage("READ", "Facture", invoice.numero);
     }

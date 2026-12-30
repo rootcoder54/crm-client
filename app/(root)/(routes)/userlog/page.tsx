@@ -6,7 +6,7 @@ import HeaderPage from "@/components/features/header-page";
 import { Button } from "@/components/ui/button";
 import {
   Activity, CheckCircle2, CirclePlus, Eye, FilePenLine,
-  LogIn, LogOut, Search, Trash2, UserRound, X,
+  LogIn, LogOut, RotateCcw, Search, Trash2, UserRound, X,
 } from "lucide-react";
 
 type AuditRow = {
@@ -27,6 +27,7 @@ const filters = [
   { value: "READ", label: "Consultations" },
   { value: "CREATE", label: "Créations" },
   { value: "UPDATE", label: "Modifications" },
+  { value: "RESTORE", label: "Restaurations" },
   { value: "DELETE", label: "Suppressions" },
   { value: "CLOSE", label: "Clôtures" },
   { value: "LOGIN", label: "Connexions" },
@@ -37,6 +38,7 @@ const actionInfo: Record<string, { label: string; icon: typeof Eye; color: strin
   READ: { label: "Consultation", icon: Eye, color: "text-sky-600 bg-sky-50 dark:bg-sky-950/30" },
   CREATE: { label: "Création", icon: CirclePlus, color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/30" },
   UPDATE: { label: "Modification", icon: FilePenLine, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/30" },
+  RESTORE: { label: "Restauration", icon: RotateCcw, color: "text-emerald-700 bg-emerald-50 dark:bg-emerald-950/30" },
   DELETE: { label: "Suppression", icon: Trash2, color: "text-rose-600 bg-rose-50 dark:bg-rose-950/30" },
   CLOSE: { label: "Clôture", icon: CheckCircle2, color: "text-violet-600 bg-violet-50 dark:bg-violet-950/30" },
   LOGIN: { label: "Connexion", icon: LogIn, color: "text-blue-600 bg-blue-50 dark:bg-blue-950/30" },

@@ -1,20 +1,21 @@
+import { notFound } from "next/navigation";
+import MoveToTrashDialog from "@/components/crm/move-to-trash-dialog";
+import { deleteRequete, getRequeteById } from "@/services/requete.service";
 import { requirePermission } from "@/lib/permissions";
-import DeleteRequete from "@/components/requete/delete-requete";
-import { getRequeteById } from "@/services/requete.service";
-import { Requete } from "@prisma/client";
 
-interface DeleteRequeteProps {
+export default async function DeletePage({ params }: {
   params: Promise<{ id: string }>;
-}
-const DeleteRequetePage = async ({ params }: DeleteRequeteProps) => {
+}) {
   await requirePermission("/requete", "delete", "requete_delete");
   const { id } = await params;
-  const requete = (await getRequeteById(id)) as Requete;
-  return (
-    <div>
-      <DeleteRequete requete={requete} />
-    </div>
-  );
-};
+  const requete = await getRequeteById(id);
+  if (!requete) notFound();
 
-export default DeleteRequetePage;
+  return (
+    <MoveToTrashDialog
+      title={requete.sujet || "Requête sans sujet"}
+      returnUrl="/requete"
+      action={deleteRequete.bind(null, id)}
+    />
+  );
+}

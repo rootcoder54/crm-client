@@ -34,7 +34,7 @@ export function getAuditTitle(entity: string, value: unknown): string | null {
     Requete: ["sujet"], Client: ["nomClient"], Facture: ["numero"],
     Contact: ["nom"], Base: ["societe"], Contrat: ["type"],
     Logiciel: ["nom"], Intervention: ["numero"], ItemFacture: ["libelle"],
-    ItemIntervention: [], User: ["username"], UserRole: ["name"],
+    ItemIntervention: ["description"], User: ["username"], UserRole: ["name"],
     Document: ["nom"], Video: ["nom"], Article: ["titre"],
   };
   for (const field of fields[entity] ?? []) {
@@ -65,7 +65,7 @@ export function auditMessage(
 
   const verb = ({
     CREATE: "Création", UPDATE: "Modification",
-    DELETE: "Suppression", CLOSE: "Clôture",
+    DELETE: "Suppression", RESTORE: "Restauration", CLOSE: "Clôture",
   } as Record<string, string>)[action];
   if (!verb) return clean(legacyDetails) ?? action;
 
@@ -82,6 +82,8 @@ export function legacyAuditMessage(log: {
   // Un message métier précis est conservé, même si l'élément a été supprimé.
   // Les anciens marqueurs génériques ne sont pas affichés.
   if (/^(Consultation|Création|Modification|Suppression|Clôture) (du |de la |de l'|de )/.test(details)
+    || details.startsWith("Mise à la corbeille · ")
+    || details.startsWith("Restauration · ")
     || details === "Connexion à l'application"
     || details === "Déconnexion de l'application") {
     return details;

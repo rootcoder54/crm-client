@@ -49,7 +49,7 @@ const BaseClient = ({
           variantbtn: "danger",
           hide: !canDelete,
           multiple: {
-            description: "Les bases sélectionnées pour ce client seront définitivement supprimées.",
+            description: "Les bases sélectionnées pour ce client seront déplacées dans la corbeille.",
             run: async (ids) => {
               await deleteBases(ids, clientId);
               router.refresh();

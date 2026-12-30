@@ -313,7 +313,7 @@ const DetailRequete = ({ requete }: { requete: RequeteDetail }) => {
                     variantbtn: "danger",
                     hide: !canDeleteItems || !!requete.dateCloture || requete.etat === "CLOTURER",
                     multiple: {
-                      description: "Les lignes d’intervention sélectionnées seront définitivement supprimées de cette requête.",
+                      description: "Les lignes d’intervention sélectionnées seront déplacées dans la corbeille.",
                       run: async (ids) => {
                         await deleteItemsIntervention(ids, requete.id);
                         setitems((previous) => previous?.filter((item) => !ids.includes(item.id)));

@@ -1,43 +1,51 @@
 "use server";
 import { prisma } from "@/lib/db";
-import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
-import { requirePermission } from "@/lib/permissions";
+import { active, formFields } from "@/lib/active-records";
+import { moveToTrash } from "@/lib/trash";
+import { auditedMutation } from "@/lib/audit";
 
 export async function createArticle(data: {
   titre: string;
   description: string;
   contenu?: string;
 }) {
-  return auditedMutation("CREATE", { entity: "Article", route: "/article" }, (tx) => tx.article.create({ data }), (result) => result.id);
+  return auditedMutation("CREATE", { entity: "Article", route: "/article" }, (tx) => tx.article.create({
+    data: {
+      ...formFields(data, ["titre", "description", "contenu"]),
+    },
+  }), (result) => result.id);
 }
 
 export async function getArticleById(id: string) {
-  return prisma.article.findUnique({ where: { id } });
+  return prisma.article.findUnique({ where: { id, ...active.own } });
 }
 
 export async function getAllArticles() {
-  return prisma.article.findMany();
+  return prisma.article.findMany({ where: active.own });
 }
 
 export async function updateArticle(
   id: string,
-  data: Partial<Omit<Parameters<typeof createArticle>[0], "titre">>
+  data: Partial<Parameters<typeof createArticle>[0]>
 ) {
-  return auditedMutation("UPDATE", { entity: "Article", route: "/article" }, (tx) => tx.article.update({ where: { id }, data }), (result) => result.id);
+  return auditedMutation("UPDATE", { entity: "Article", route: "/article" }, (tx) => tx.article.update({
+    where: { id, ...active.own },
+    data: formFields(data, ["titre", "description", "contenu"]),
+  }), (result) => result.id);
 }
 
 export async function deleteArticle(id: string) {
-  await requirePermission("/frequents", "delete");
-  return auditedMutation("DELETE", { entity: "Article", route: "/article" }, (tx) => tx.article.delete({ where: { id } }), (result) => result.id);
+  const [record] = await moveToTrash("articleId", [id], (tx, selected) =>
+    tx.article.findMany({ where: { id: { in: selected }, ...active.own } }),
+  );
+  return record;
 }
 
 export async function deleteArticles(ids: string[]) {
-  const meta = { entity: "Article", route: "/article", permissionRoute: "/frequents" };
-  await auditedSelectionDelete(ids, meta, (tx, selected) => {
-    const where = { id: { in: selected } };
-    return {
-      records: tx.article.findMany({ where, select: { id: true, titre: true } }),
-      remove: tx.article.deleteMany({ where }),
-    };
-  });
+  await moveToTrash("articleId", ids, (tx, selected) =>
+    tx.article.findMany({
+      where: { id: { in: selected }, ...active.own },
+      select: { id: true, titre: true },
+    }),
+  );
 }

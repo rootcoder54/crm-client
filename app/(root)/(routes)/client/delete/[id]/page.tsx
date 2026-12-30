@@ -1,18 +1,19 @@
-import DeleteClient from "@/components/client/delete-client";
-import { getClientById } from "@/services/client.service";
-import { Client } from "@prisma/client";
+import { notFound } from "next/navigation";
+import MoveToTrashDialog from "@/components/crm/move-to-trash-dialog";
+import { deleteClient, getClientById } from "@/services/client.service";
 
-interface DeleteClientProps {
+export default async function DeletePage({ params }: {
   params: Promise<{ id: string }>;
-}
-const DeleteClientPage = async ({ params }: DeleteClientProps) => {
+}) {
   const { id } = await params;
-  const client = (await getClientById(id)) as Client;
-  return (
-    <div>
-      <DeleteClient client={client} />
-    </div>
-  );
-};
+  const client = await getClientById(id);
+  if (!client) notFound();
 
-export default DeleteClientPage;
+  return (
+    <MoveToTrashDialog
+      title={client.nomClient}
+      returnUrl="/client"
+      action={deleteClient.bind(null, id)}
+    />
+  );
+}

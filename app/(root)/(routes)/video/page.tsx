@@ -91,7 +91,7 @@ const PageVideoAstuce = () => {
               variantbtn: "danger",
               hide: !canDelete,
               multiple: {
-                description: "Les vidéos sélectionnées seront définitivement supprimées.",
+                description: "Les vidéos sélectionnées seront déplacées dans la corbeille.",
                 run: async (ids) => {
                   await deleteVideos(ids);
                   await refetch();
