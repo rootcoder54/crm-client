@@ -123,9 +123,11 @@ function DataToolBar<TData>({
           )}
         </div>
       </div>
-      {selectionControls ?
-        (<div className="flex px-3">{selectionControls}</div>) :
-        (<div className="flex px-3"></div>)}
+      <div className="h-10">
+        {selectionControls ?
+          (<div className="flex px-3">{selectionControls}</div>) :
+          (<div className="flex px-3">{table.getRowModel().rows.length!==0 && (<span className="text-sm">Aucune ligne selectionnée</span>)}</div>)}
+      </div>
     </div>
   );
 }

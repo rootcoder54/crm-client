@@ -441,7 +441,7 @@ export function DataTable<TData extends Record<string, unknown>>({
                   ? table.getRowModel().rows.map((row) => (
                     <TableRow
                       key={row.id}
-                      className="cursor-pointer w-full h-8"
+                      className="cursor-pointer w-full h-8 select-none"
                       data-row-id={row.id}
                       tabIndex={-1}
                       aria-selected={row.getIsSelected()}
