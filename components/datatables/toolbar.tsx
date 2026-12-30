@@ -63,7 +63,7 @@ function DataToolBar<TData>({
   const filtreValeur = safeGetColumn(table, searchId ?? "");
 
   return (
-    <div className="flex flex-col gap-3 px-3 pb-3 border-b my-4">
+    <div className="flex flex-col px-3 pb-3 border-b my-4">
       <div className="flex items-center justify-start flex-wrap gap-3 px-3 my-4">
         {(globalSearch || filtreValeur) && (
           <Input
@@ -126,7 +126,7 @@ function DataToolBar<TData>({
       <div className="h-10">
         {selectionControls ?
           (<div className="flex px-3">{selectionControls}</div>) :
-          (<div className="flex px-3">{table.getRowModel().rows.length!==0 && (<span className="text-sm">Aucune ligne selectionnée</span>)}</div>)}
+          (<div className="flex px-3">{table.getRowModel().rows.length !== 0 ? (<span className="text-sm">Aucune ligne selectionnée</span>) : (<span className="text-sm">Aucune ligne dans le tableau</span>)}</div>)}
       </div>
     </div>
   );
