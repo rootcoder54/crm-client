@@ -125,10 +125,17 @@ const AddRequete = ({ id }: { id: string }) => {
 
   useEffect(() => {
     let mounted = true;
+    let initialized = false;
     const save = () => {
       const values = form.getValues();
-      autoSaveRequete({ ...values, id, technicien: values.technicien.join(" , ") })
-        .then(() => { if (mounted) setDraftReady(true); })
+      autoSaveRequete(
+        { ...values, id, technicien: values.technicien.join(" , ") },
+        initialized ? undefined : "initialize",
+      )
+        .then(() => {
+          initialized = true;
+          if (mounted) setDraftReady(true);
+        })
         .catch(() => { if (mounted) toast.error("Impossible d’enregistrer le brouillon.", { id: "requete-autosave" }); });
     };
     save();
@@ -137,7 +144,7 @@ const AddRequete = ({ id }: { id: string }) => {
   }, [form, id]);
 
   function onSubmit(values: z.infer<typeof schema>) {
-    if (filesPending) return;
+    if (filesPending || !draftReady) return;
     transition(async () => {
       try {
         const saved = await autoSaveRequete({ ...values, id, technicien: values.technicien.join(" , ") }, "submitted");
@@ -167,7 +174,7 @@ const AddRequete = ({ id }: { id: string }) => {
             ]}
           >
             <div className="flex items-center gap-2">
-              <Button variant={"default"} type="submit" disabled={filesPending}>
+              <Button variant={"default"} type="submit" disabled={filesPending || !draftReady}>
                 <Check />
                 Valider
               </Button>

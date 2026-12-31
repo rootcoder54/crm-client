@@ -137,7 +137,9 @@ export async function updateRequete(
   }, (result) => result.id);
 }
 
-export async function autoSaveRequete(requete: Pick<Requete, "id"> & Partial<Requete>, status?: "submitted") {
+export async function autoSaveRequete(
+  requete: Pick<Requete, "id"> & Partial<Requete>, status?: "initialize" | "submitted",
+) {
   await requirePermission("/requete", "create");
   const { id } = requete;
   const data = draftFields.parse(requete);
@@ -146,14 +148,16 @@ export async function autoSaveRequete(requete: Pick<Requete, "id"> & Partial<Req
     if (status !== "submitted") {
       return await prisma.$transaction(async (tx) => {
         await checkClient(tx, data.clientId);
-        return tx.requete.upsert({ where, update: data, create: { ...data, id } });
+        // An older tab editing a purged draft must not recreate it on the next keystroke.
+        if (status === "initialize") {
+          return tx.requete.upsert({ where, update: data, create: { ...data, id } });
+        }
+        return tx.requete.update({ where, data });
       });
     }
     return await auditedMutation("CREATE", { entity: "Requete", route: "/requete" }, async (tx) => {
       await checkClient(tx, data.clientId);
-      const saved = await tx.requete.upsert({
-        where, update: { ...data, status }, create: { ...data, id, status },
-      });
+      const saved = await tx.requete.update({ where, data: { ...data, status } });
       if (saved.clientId) {
         await tx.client.update({ where: { id: saved.clientId, ...active.own }, data: { dateLastVisite: saved.dateDebut } });
       }

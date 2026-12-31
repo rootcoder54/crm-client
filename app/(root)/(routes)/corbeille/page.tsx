@@ -1,14 +1,14 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw, RotateCcw } from "lucide-react";
+import { RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useSession } from "next-auth/react";
 import { PageIntro, QueryState } from "@/components/crm/workspace";
 import { DataTable } from "@/components/datatables";
 import HeaderPage from "@/components/features/header-page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getTrash, restoreTrash } from "@/services/trash.service";
+import { getTrash, permanentlyDeleteTrash, previewTrashDeletion, restoreTrash } from "@/services/trash.service";
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", {
   dateStyle: "short", timeStyle: "short", timeZone: "Africa/Bamako",
@@ -38,7 +38,9 @@ export default function CorbeillePage() {
       <div className="crm-list-page">
         <PageIntro
           title="Éléments supprimés"
-          description={data.canRestore
+          description={data.canPurge
+            ? "Sélectionnez une ou plusieurs fiches pour les restaurer ou les supprimer définitivement avec leurs éléments associés."
+            : data.canRestore
             ? "Sélectionnez une ou plusieurs fiches pour les restaurer avec leurs éléments associés. Les éléments supprimés séparément restent dans la corbeille."
             : "Vous pouvez consulter les fiches supprimées. La restauration nécessite un droit supplémentaire."}
         />
@@ -65,10 +67,45 @@ export default function CorbeillePage() {
               variantbtn: "blue",
               multiple: {
                 description: "Les fiches sélectionnées et leurs éléments associés retrouveront leur emplacement d’origine.",
+                successMessage: "Restauration effectuée.",
                 run: async (ids) => {
                   const result = await restoreTrash(ids);
                   if (result.error) return result.error;
                   await queryClient.invalidateQueries();
+                },
+              },
+            }, {
+              label: "Supprimer définitivement",
+              icon: <Trash2 />,
+              variantbtn: "danger",
+              hide: !data.canPurge,
+              multiple: {
+                description: "Cette action est irréversible. Les fiches ci-dessous et leurs éléments associés ne pourront plus être restaurés.",
+                successMessage: "Suppression définitive effectuée.",
+                prepare: async (ids) => {
+                  const result = await previewTrashDeletion(ids);
+                  if (!result.preview) return { error: result.error };
+                  const { version, labels, associated } = result.preview;
+                  return {
+                    details: (
+                      <div className="space-y-3 text-sm">
+                        <ul className="max-h-40 overflow-y-auto rounded-md border bg-muted/50 px-3 divide-y">
+                          {labels.map((label, index) => <li key={ids[index]} className="break-words py-2">{label}</li>)}
+                        </ul>
+                        {associated.length > 0 && (
+                          <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
+                            <p className="font-semibold text-destructive">Également supprimés</p>
+                            <p className="mt-1">{associated.join(" · ")}</p>
+                          </div>
+                        )}
+                      </div>
+                    ),
+                    run: async () => {
+                      const response = await permanentlyDeleteTrash(ids, version);
+                      if (response.error) return response.error;
+                      await queryClient.invalidateQueries();
+                    },
+                  };
                 },
               },
             }] : undefined}
@@ -78,7 +115,7 @@ export default function CorbeillePage() {
                   <span className="font-medium">{row.element}</span>
                   {row.parentInTrash && (
                     <p className="text-xs text-amber-700 dark:text-amber-400">
-                      Restaurez aussi la fiche parente.
+                      La fiche parente est aussi dans la corbeille.
                     </p>
                   )}
                 </div>
