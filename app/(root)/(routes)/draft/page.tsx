@@ -3,7 +3,7 @@ import { usePermission } from "@/hooks/use-permission";
 import { deleteRequetes } from "@/services/requete.service";
 import { Client, Requete } from "@prisma/client";
 import { AlertCircleIcon, FileBox } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetcher } from "@/lib/fetcher";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { DataTable } from "@/components/datatables";
@@ -20,6 +20,7 @@ interface RequeteWithClient extends Requete {
 }
 
 const PageRequete = () => {
+  const queryClient = useQueryClient();
   const canDelete = usePermission("/requete", "delete", "requete_delete");
   const {
     refetch,
@@ -90,10 +91,10 @@ const PageRequete = () => {
               variantbtn: "danger",
               hide: !canDelete,
               multiple: {
-                description: "Les brouillons sélectionnés et leurs pièces jointes seront définitivement supprimés.",
+                description: "Les brouillons sélectionnés et leurs pièces jointes seront déplacés dans la corbeille.",
                 run: async (ids) => {
                   await deleteRequetes(ids, { status: "draft" });
-                  await refetch();
+                  await Promise.all([refetch(), queryClient.invalidateQueries({ queryKey: ["draft-count"] })]);
                 },
               },
             }

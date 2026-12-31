@@ -1,18 +1,19 @@
-import DeleteFacture from "@/components/facture/delete-facture";
-import { getFactureById } from "@/services/facture.service";
-import { Facture } from "@prisma/client";
+import { notFound } from "next/navigation";
+import MoveToTrashDialog from "@/components/crm/move-to-trash-dialog";
+import { deleteFacture, getFactureById } from "@/services/facture.service";
 
-interface pageProps {
+export default async function DeletePage({ params }: {
   params: Promise<{ id: string }>;
-}
-const DeleteFacturePage = async ({ params }: pageProps) => {
+}) {
   const { id } = await params;
-  const facture = (await getFactureById(id)) as Facture;
-  return (
-    <div>
-      <DeleteFacture facture={facture} />
-    </div>
-  );
-};
+  const facture = await getFactureById(id);
+  if (!facture) notFound();
 
-export default DeleteFacturePage;
+  return (
+    <MoveToTrashDialog
+      title={facture.numero}
+      returnUrl="/facture"
+      action={deleteFacture.bind(null, id)}
+    />
+  );
+}

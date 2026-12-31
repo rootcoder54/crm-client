@@ -8,28 +8,18 @@ export async function GET() {
     const clients = await getAllClients();
 
     const listes = clients
-      .map((client) => ({
-        ...client,
-        derniereRequete:
-          client.Requete && client.Requete.length > 0 && client.dateLastVisite
-            ? format(new Date(client.dateLastVisite), "dd MMM yyyy", {
-                locale: fr
-              })
-            : null,
-        numero: client.numero,
-        activite: client.activite || "Pas d'activité",
-        Requete:
-          client.Requete && client.Requete.length > 0
-            ? "" + client.Requete.length + " requete(s)"
-            : null
-      }))
-      .sort((a, b) => {
-        if (!a.derniereRequete) return 1;
-        if (!b.derniereRequete) return -1;
-        const dateA = new Date(a.derniereRequete);
-        const dateB = new Date(b.derniereRequete);
-        return dateB.getTime() - dateA.getTime(); // plus récent en premier
-      });
+      .map(({ Requete, _count, ...client }) => {
+        // La date mémorisée sur le client peut correspondre à une requête supprimée.
+        const lastRequest = Requete[0]?.dateDebut ?? null;
+        return {
+          ...client,
+          dateLastVisite: lastRequest,
+          derniereRequete: lastRequest ? format(lastRequest, "dd MMM yyyy", { locale: fr }) : null,
+          activite: client.activite || "Pas d'activité",
+          Requete: _count.Requete ? `${_count.Requete} requête(s)` : null,
+        };
+      })
+      .sort((a, b) => (b.dateLastVisite?.getTime() ?? 0) - (a.dateLastVisite?.getTime() ?? 0));
 
     return NextResponse.json(listes);
   } catch (error) {

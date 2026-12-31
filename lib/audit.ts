@@ -3,11 +3,9 @@ import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { auditMessage, getAuditTitle } from "@/lib/audit-messages";
-import { canAccess, PermissionError } from "@/lib/permissions";
-import { z } from "zod";
 
 export type AuditAction =
-  | "CREATE" | "UPDATE" | "DELETE" | "READ" | "CLOSE"
+  | "CREATE" | "UPDATE" | "DELETE" | "RESTORE" | "READ" | "CLOSE"
   | "LOGIN" | "LOGOUT";
 
 type Metadata = {
@@ -17,7 +15,7 @@ type Metadata = {
   details?: string;
 };
 
-async function currentActor() {
+export async function currentActor() {
   const session = await auth();
   if (!session?.user?.id) throw new Error("Non authentifié");
   return {
@@ -50,41 +48,6 @@ export async function auditedMutation<T>(
       },
     });
     return value;
-  });
-}
-
-/** Read the audit titles, delete the exact selection and log each row in one transaction. */
-export async function auditedSelectionDelete(
-  ids: string[],
-  meta: Pick<Metadata, "entity" | "route"> & { permissionRoute?: string; legacyName?: string },
-  operations: (tx: Prisma.TransactionClient, ids: string[]) => {
-    records: Prisma.PrismaPromise<{ id: string }[]>;
-    remove: Prisma.PrismaPromise<Prisma.BatchPayload>;
-  },
-) {
-  const actor = await currentActor();
-  const permitted = await canAccess(
-    actor.userId, meta.permissionRoute ?? meta.route, "delete", meta.legacyName,
-  );
-  if (!permitted) throw new PermissionError("Suppression non autorisée", 403);
-  const selected = [...new Set(z.array(z.string().min(1)).nonempty().parse(ids))];
-  await prisma.$transaction(async (tx) => {
-    const { records, remove } = operations(tx, selected);
-    const rows = await records;
-    const conflict = "La sélection a changé. Actualisez la liste.";
-    if (rows.length !== selected.length) throw new Error(conflict);
-    const { count } = await remove;
-    if (count !== rows.length) throw new Error(conflict);
-    await tx.log.createMany({
-      data: rows.map((row) => ({
-        ...actor,
-        action: "DELETE",
-        entity: meta.entity,
-        entityId: row.id,
-        route: meta.route,
-        details: auditMessage("DELETE", meta.entity, getAuditTitle(meta.entity, row)),
-      })),
-    });
   });
 }
 

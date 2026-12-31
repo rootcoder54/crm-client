@@ -1,13 +1,14 @@
+import { notFound } from "next/navigation";
 import DetailVideo from "@/components/video/detail-video";
 import { getVideoById } from "@/services/video.service";
-import { Video } from "@prisma/client";
 
 interface pageProps {
   params: Promise<{ id: string }>;
 }
 const DetailVideoPage = async ({ params }: pageProps) => {
   const { id } = await params;
-  const video = (await getVideoById(id)) as Video;
+  const video = await getVideoById(id);
+  if (!video) notFound();
   return <DetailVideo video={video} />;
 };
 

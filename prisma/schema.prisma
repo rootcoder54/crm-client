@@ -64,6 +64,7 @@ model Log {
 }
 
 model Client {
+  trash TrashEntry?
   id        String  @id @default(uuid())
   nomClient String
   sigle     String?
@@ -89,6 +90,7 @@ model Client {
 }
 
 model Contact {
+  trash TrashEntry?
   id        String  @id @default(uuid())
   nom       String
   telephone String?
@@ -100,6 +102,7 @@ model Contact {
 }
 
 model Contrat {
+  trash TrashEntry?
   id           String   @id @default(uuid())
   dateDebut    DateTime
   dateFin      DateTime
@@ -114,6 +117,7 @@ model Contrat {
 }
 
 model Intervention {
+  trash TrashEntry?
   id           String   @id @default(uuid())
   numero       String
   service      String
@@ -139,6 +143,7 @@ model Intervention {
 }
 
 model ItemIntervention {
+  trash TrashEntry?
   id          String   @id @default(uuid())
   date        DateTime
   debut       String
@@ -150,6 +155,7 @@ model ItemIntervention {
 }
 
 model Document {
+  trash TrashEntry?
   id      String @id @default(uuid())
   nom     String
   fichier Bytes
@@ -160,6 +166,7 @@ model Document {
 }
 
 model Base {
+  trash TrashEntry?
   id          String   @id @default(uuid())
   societe     String
   chemin      String
@@ -177,6 +184,7 @@ model Base {
 }
 
 model Logiciel {
+  trash TrashEntry?
   id             String   @id @default(uuid())
   nom            String
   version        String
@@ -197,6 +205,7 @@ model Logiciel {
 }
 
 model Requete {
+  trash TrashEntry?
   id String @id @default(uuid())
 
   sujet       String?
@@ -237,6 +246,7 @@ model PieceJointeRequete {
 }
 
 model Facture {
+  trash TrashEntry?
   id            String        @id @default(uuid())
   numero        String
   date          DateTime
@@ -260,6 +270,7 @@ model Facture {
 }
 
 model ItemFacture {
+  trash TrashEntry?
   id        String @id @default(uuid())
   reference String
   libelle   String
@@ -277,6 +288,7 @@ model ItemFacture {
 }
 
 model Video {
+  trash TrashEntry?
   id          String   @id @default(uuid())
   nom         String
   description String
@@ -287,10 +299,47 @@ model Video {
 }
 
 model Article {
+  trash TrashEntry?
   id          String   @id @default(uuid())
   titre       String
   description String
   contenu     String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+// One entry per explicit deletion. Children keep their original foreign keys.
+model TrashEntry {
+  id        String   @id @default(uuid())
+  deletedAt DateTime @default(now())
+  deletedBy String
+
+  clientId             String? @unique
+  client               Client? @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  requeteId            String? @unique
+  requete              Requete? @relation(fields: [requeteId], references: [id], onDelete: Restrict)
+  factureId            String? @unique
+  facture              Facture? @relation(fields: [factureId], references: [id], onDelete: Restrict)
+  contactId            String? @unique
+  contact              Contact? @relation(fields: [contactId], references: [id], onDelete: Restrict)
+  contratId            String? @unique
+  contrat              Contrat? @relation(fields: [contratId], references: [id], onDelete: Restrict)
+  baseId               String? @unique
+  base                 Base? @relation(fields: [baseId], references: [id], onDelete: Restrict)
+  logicielId           String? @unique
+  logiciel             Logiciel? @relation(fields: [logicielId], references: [id], onDelete: Restrict)
+  interventionId       String? @unique
+  intervention         Intervention? @relation(fields: [interventionId], references: [id], onDelete: Restrict)
+  itemInterventionId   String? @unique
+  itemIntervention     ItemIntervention? @relation(fields: [itemInterventionId], references: [id], onDelete: Restrict)
+  itemFactureId        String? @unique
+  itemFacture          ItemFacture? @relation(fields: [itemFactureId], references: [id], onDelete: Restrict)
+  documentId           String? @unique
+  document             Document? @relation(fields: [documentId], references: [id], onDelete: Restrict)
+  articleId            String? @unique
+  article              Article? @relation(fields: [articleId], references: [id], onDelete: Restrict)
+  videoId              String? @unique
+  video                Video? @relation(fields: [videoId], references: [id], onDelete: Restrict)
+
+  @@index([deletedAt])
 }

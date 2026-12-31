@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import InterventionRequete from "@/components/requete/intervention-requete";
 import { getInterventionById } from "@/services/intervention.service";
 import { getRequeteById } from "@/services/requete.service";
@@ -11,9 +12,7 @@ const InterventionRequetePage = async ({
   const { id } = await params;
   const requete = await getRequeteById(id);
 
-  if (!requete) {
-    return null;
-  }
+  if (!requete) notFound();
 
   if (requete.Intervention.length === 0) {
     return (

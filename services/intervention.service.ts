@@ -1,6 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/db";
+import { active, formFields } from "@/lib/active-records";
+import { moveToTrash } from "@/lib/trash";
 import { auditedMutation } from "@/lib/audit";
 import { requirePermission } from "@/lib/permissions";
 
@@ -17,22 +19,28 @@ export async function createIntervention(data: {
   requeteId?: string;
 }) {
   await requirePermission(data.requeteId ? "/requete" : "/intervention", "create", data.requeteId ? "requete_intervention" : undefined);
-  return auditedMutation("CREATE", { entity: "Intervention", route: "/intervention" }, (tx) => tx.intervention.create({ data }), (result) => result.id);
+  return auditedMutation("CREATE", { entity: "Intervention", route: "/intervention" }, (tx) => tx.intervention.create({
+    data: {
+      ...formFields(data, ["numero", "service", "intervenant", "nature", "observations", "creePar", "afacturee", "dateCloture"]),
+      client: data.clientId ? { connect: { id: data.clientId, ...active.own } } : undefined,
+      requete: data.requeteId ? { connect: { id: data.requeteId, ...active.requete } } : undefined,
+    },
+  }), (result) => result.id);
 }
 
 export async function getInterventionById(id: string) {
   return prisma.intervention.findUnique({
-    where: { id },
-    include: { items: true, document: true , client: true }
+    where: { id, ...active.intervention },
+    include: { items: { where: active.own }, document: { where: active.own }, client: true }
   });
 }
 
 export async function getInterventionsByClient(clientId: string) {
-  return prisma.intervention.findMany({ where: { clientId } });
+  return prisma.intervention.findMany({ where: { clientId, ...active.intervention } });
 }
 
 export async function getInterventions() {
-  return prisma.intervention.findMany({});
+  return prisma.intervention.findMany({ where: active.intervention });
 }
 
 export async function updateIntervention(
@@ -44,10 +52,18 @@ export async function updateIntervention(
     >
   >
 ) {
-  return auditedMutation("UPDATE", { entity: "Intervention", route: "/intervention" }, (tx) => tx.intervention.update({ where: { id }, data }), (result) => result.id);
+  return auditedMutation("UPDATE", { entity: "Intervention", route: "/intervention" }, (tx) => tx.intervention.update({
+    where: { id, ...active.intervention },
+    data: {
+      ...formFields(data, ["nature", "observations", "creePar", "afacturee"]),
+      requete: data.requeteId ? { connect: { id: data.requeteId, ...active.requete } } : undefined,
+    },
+  }), (result) => result.id);
 }
 
 export async function deleteIntervention(id: string) {
-  await requirePermission("/intervention", "delete");
-  return auditedMutation("DELETE", { entity: "Intervention", route: "/intervention" }, (tx) => tx.intervention.delete({ where: { id } }), (result) => result.id);
+  const [record] = await moveToTrash("interventionId", [id], (tx, selected) =>
+    tx.intervention.findMany({ where: { id: { in: selected }, ...active.intervention } }),
+  );
+  return record;
 }

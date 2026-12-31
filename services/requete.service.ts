@@ -1,6 +1,8 @@
 "use server";
 import { prisma } from "@/lib/db";
-import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
+import { active } from "@/lib/active-records";
+import { moveToTrash } from "@/lib/trash";
+import { auditedMutation } from "@/lib/audit";
 import { Prisma, type Requete } from "@prisma/client";
 import { z } from "zod";
 import { requirePermission } from "@/lib/permissions";
@@ -24,6 +26,10 @@ const requeteFields = draftFields.extend({
   isTacheClient: z.boolean().optional(),
 });
 
+async function checkClient(tx: Prisma.TransactionClient, id?: string | null) {
+  if (id) await tx.client.findUniqueOrThrow({ where: { id, ...active.own }, select: { id: true } });
+}
+
 export async function createRequete(data: {
   sujet: string;
   description?: string;
@@ -39,21 +45,25 @@ export async function createRequete(data: {
   clientId?: string;
 }) {
   await requirePermission("/requete", "create");
-  return auditedMutation("CREATE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.create({ data: requeteFields.parse(data) }), (result) => result.id);
+  return auditedMutation("CREATE", { entity: "Requete", route: "/requete" }, async (tx) => {
+    const fields = requeteFields.parse(data);
+    await checkClient(tx, fields.clientId);
+    return tx.requete.create({ data: fields });
+  }, (result) => result.id);
 }
 
 export async function getRequeteById(id: string) {
   await requirePermission("/requete", "read");
   return prisma.requete.findUnique({
-    where: { id },
-    include: { Intervention: true }
+    where: { id, ...active.requete },
+    include: { Intervention: { where: active.intervention } }
   });
 }
 
 export async function getRequeteAvecPiecesJointes(id: string) {
   await requirePermission("/requete", "read");
   return prisma.requete.findUnique({
-    where: { id },
+    where: { id, ...active.requete },
     include: {
       piecesJointes: {
         select: { id: true, nom: true, taille: true },
@@ -65,13 +75,14 @@ export async function getRequeteAvecPiecesJointes(id: string) {
 
 export async function getRequetesByClient(clientId: string) {
   await requirePermission("/requete", "read");
-  return prisma.requete.findMany({ where: { clientId } });
+  return prisma.requete.findMany({ where: { clientId, ...active.requete } });
 }
 
 export async function getAllRequetes() {
   await requirePermission("/requete", "read");
   return prisma.requete.findMany({
-    include: { client: true, Intervention: true },
+    where: active.requete,
+    include: { client: true, Intervention: { where: active.intervention } },
     orderBy: { createdAt: "desc" }
   });
 }
@@ -79,7 +90,7 @@ export async function getAllRequetes() {
 export async function getRequetesTech() {
   await requirePermission("/requete", "read");
   return prisma.requete.findMany({
-    where: { technicien: { not: null } },
+    where: { ...active.requete, technicien: { not: null } },
     orderBy: { createdAt: "desc" },
     distinct: ["technicien"]
   });
@@ -88,8 +99,8 @@ export async function getRequetesTech() {
 export async function getDraftRequetes() {
   await requirePermission("/requete", "read");
   return prisma.requete.findMany({
-    where: { status: "draft" },
-    include: { client: true, Intervention: true },
+    where: { ...active.requete, status: "draft" },
+    include: { client: true, Intervention: { where: active.intervention } },
     orderBy: { updatedAt: "desc" }
   });
 }
@@ -97,15 +108,15 @@ export async function getDraftRequetes() {
 export async function getNumberOfDraftRequetes() {
   await requirePermission("/requete", "read");
   return prisma.requete.count({
-    where: { status: "draft" }
+    where: { ...active.requete, status: "draft" }
   });
 }
 
 export async function getSubmittedRequetes() {
   await requirePermission("/requete", "read");
   return prisma.requete.findMany({
-    where: { status: "submitted" },
-    include: { client: true, Intervention: true },
+    where: { ...active.requete, status: "submitted" },
+    include: { client: true, Intervention: { where: active.intervention } },
     orderBy: { dateDebut: "desc" }
   });
 }
@@ -119,31 +130,39 @@ export async function updateRequete(
   >
 ) {
   await requirePermission("/requete", "update", "requete_edite");
-  return auditedMutation("UPDATE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.update({ where: { id }, data: requeteFields.parse(data) }), (result) => result.id);
+  return auditedMutation("UPDATE", { entity: "Requete", route: "/requete" }, async (tx) => {
+    const fields = requeteFields.parse(data);
+    await checkClient(tx, fields.clientId);
+    return tx.requete.update({ where: { id, ...active.requete }, data: fields });
+  }, (result) => result.id);
 }
 
 export async function autoSaveRequete(requete: Pick<Requete, "id"> & Partial<Requete>, status?: "submitted") {
   await requirePermission("/requete", "create");
   const { id } = requete;
   const data = draftFields.parse(requete);
-  const where = { id, status: "draft" };
+  const where = { id, status: "draft", ...active.requete };
   try {
     if (status !== "submitted") {
-      return await prisma.requete.upsert({ where, update: data, create: { ...data, id } });
+      return await prisma.$transaction(async (tx) => {
+        await checkClient(tx, data.clientId);
+        return tx.requete.upsert({ where, update: data, create: { ...data, id } });
+      });
     }
     return await auditedMutation("CREATE", { entity: "Requete", route: "/requete" }, async (tx) => {
+      await checkClient(tx, data.clientId);
       const saved = await tx.requete.upsert({
         where, update: { ...data, status }, create: { ...data, id, status },
       });
       if (saved.clientId) {
-        await tx.client.update({ where: { id: saved.clientId }, data: { dateLastVisite: saved.dateDebut } });
+        await tx.client.update({ where: { id: saved.clientId, ...active.own }, data: { dateLastVisite: saved.dateDebut } });
       }
       return saved;
     }, (result) => result.id);
   } catch (error) {
     // A late autosave or repeated validation cannot reopen a submitted ticket.
     if (error instanceof Prisma.PrismaClientKnownRequestError && ["P2025", "P2002"].includes(error.code)) {
-      const saved = await prisma.requete.findUnique({ where: { id } });
+      const saved = await prisma.requete.findUnique({ where: { id, ...active.requete } });
       if (saved?.status === "submitted") return saved;
     }
     throw error;
@@ -153,7 +172,7 @@ export async function autoSaveRequete(requete: Pick<Requete, "id"> & Partial<Req
 export async function clotureRequete(id: string, date: Date, etat: string) {
   await requirePermission("/requete", "update", "requete_cloture");
   return auditedMutation("CLOSE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.update({
-    where: { id },
+    where: { id, ...active.requete },
     data: {
       dateCloture: date,
       etat
@@ -162,8 +181,10 @@ export async function clotureRequete(id: string, date: Date, etat: string) {
 }
 
 export async function deleteRequete(id: string) {
-  await requirePermission("/requete", "delete", "requete_delete");
-  return auditedMutation("DELETE", { entity: "Requete", route: "/requete" }, (tx) => tx.requete.delete({ where: { id } }), (result) => result.id);
+  const [record] = await moveToTrash("requeteId", [id], (tx, selected) =>
+    tx.requete.findMany({ where: { id: { in: selected }, ...active.requete } }),
+  );
+  return record;
 }
 
 export async function deleteRequetes(ids: string[], scope: { status: "submitted" | "draft" } | { clientId: string }) {
@@ -171,12 +192,10 @@ export async function deleteRequetes(ids: string[], scope: { status: "submitted"
     z.object({ status: z.enum(["submitted", "draft"]) }),
     z.object({ clientId: z.string().min(1) }),
   ]).parse(scope);
-  const meta = { entity: "Requete", route: "/requete", legacyName: "requete_delete" };
-  await auditedSelectionDelete(ids, meta, (tx, selected) => {
-    const where = { id: { in: selected }, ...filter };
-    return {
-      records: tx.requete.findMany({ where, select: { id: true, sujet: true } }),
-      remove: tx.requete.deleteMany({ where }),
-    };
-  });
+  await moveToTrash("requeteId", ids, (tx, selected) =>
+    tx.requete.findMany({
+      where: { id: { in: selected }, ...active.requete, ...filter },
+      select: { id: true, sujet: true },
+    }),
+  );
 }

@@ -1,8 +1,9 @@
 "use server";
 
 import { prisma } from "@/lib/db";
-import { auditedMutation, auditedSelectionDelete } from "@/lib/audit";
-import { requirePermission } from "@/lib/permissions";
+import { active } from "@/lib/active-records";
+import { moveToTrash } from "@/lib/trash";
+import { auditedMutation } from "@/lib/audit";
 
 export async function createClient(data: {
   nomClient: string;
@@ -30,22 +31,29 @@ export async function createClient(data: {
 
 export async function getClientById(id: string) {
   return prisma.client.findUnique({
-    where: { id },
+    where: { id, ...active.own },
     include: {
-      contacts: true,
-      contrats: true,
-      interventions: true,
-      logiciels: true,
-      Facture: true,
-      bases: true
+      contacts: { where: active.own },
+      contrats: { where: active.own },
+      interventions: { where: active.intervention },
+      logiciels: { where: active.own },
+      Facture: { where: active.own },
+      bases: { where: active.own }
     }
   });
 }
 
 export async function getAllClients() {
   return prisma.client.findMany({
+    where: active.own,
     include: {
-      Requete: true
+      _count: { select: { Requete: { where: active.own } } },
+      Requete: {
+        where: { ...active.own, status: "submitted", dateDebut: { not: null } },
+        select: { dateDebut: true },
+        orderBy: { dateDebut: "desc" },
+        take: 1,
+      },
     }
   });
 }
@@ -55,7 +63,7 @@ export async function updateClient(
   data: Partial<Omit<Parameters<typeof createClient>[0], "nomClient">>
 ) {
   return auditedMutation("UPDATE", { entity: "Client", route: "/client" }, (tx) => tx.client.update({
-    where: { id },
+    where: { id, ...active.own },
     data: {
       sigle: data.sigle,
       adresse: data.adresse,
@@ -71,7 +79,7 @@ export async function updateClient(
 
 export async function lastVisite(id: string, date: Date | null) {
   return prisma.client.update({
-    where: { id },
+    where: { id, ...active.own },
     data: {
       dateLastVisite: date
     }
@@ -79,17 +87,17 @@ export async function lastVisite(id: string, date: Date | null) {
 }
 
 export async function deleteClient(id: string) {
-  await requirePermission("/client", "delete");
-  return auditedMutation("DELETE", { entity: "Client", route: "/client" }, (tx) => tx.client.delete({ where: { id } }), (result) => result.id);
+  const [record] = await moveToTrash("clientId", [id], (tx, selected) =>
+    tx.client.findMany({ where: { id: { in: selected }, ...active.own } }),
+  );
+  return record;
 }
 
 export async function deleteClients(ids: string[]) {
-  const meta = { entity: "Client", route: "/client" };
-  await auditedSelectionDelete(ids, meta, (tx, selected) => {
-    const where = { id: { in: selected } };
-    return {
-      records: tx.client.findMany({ where, select: { id: true, nomClient: true } }),
-      remove: tx.client.deleteMany({ where }),
-    };
-  });
+  await moveToTrash("clientId", ids, (tx, selected) =>
+    tx.client.findMany({
+      where: { id: { in: selected }, ...active.own },
+      select: { id: true, nomClient: true },
+    }),
+  );
 }

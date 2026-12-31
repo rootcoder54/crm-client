@@ -1,10 +1,11 @@
+import { active } from "@/lib/active-records";
 import { NextResponse } from "next/server";
 import { exportToExcel } from "@/lib/exportExcel";
 import { prisma } from "@/lib/db";
 
 export async function GET() {
   try {
-    const requetes = await prisma.requete.findMany();
+    const requetes = await prisma.requete.findMany({ where: active.requete });
 
     if (!requetes.length) {
       return NextResponse.json(

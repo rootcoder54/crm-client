@@ -120,6 +120,11 @@ export function generateColumns<T extends Record<string, unknown>>(
               (
                 {
                   nomClient: "Client",
+                  element: "Élément",
+                  associations: "Éléments associés",
+                  deletedAt: "Supprimé le",
+                  deletedBy: "Supprimé par",
+                  parentInTrash: "Fiche parente dans la corbeille",
                   dateLastVisite: "Dernière requête",
                   dateDebut: "Date de début",
                   modeReglement: "Mode de règlement",

@@ -1,4 +1,5 @@
 "use server";
+import { active } from "@/lib/active-records";
 
 import { auth } from "@/auth";
 import { auditedMutation } from "@/lib/audit";
@@ -15,11 +16,12 @@ export async function saveInvoiceDraft(input: InvoiceDraft) {
   const data = invoiceDraftSchema.parse(input);
   const totals = invoiceTotals(data.items);
   return auditedMutation("CREATE", { entity: "Facture", route: "/facture", details: "Facture enregistrée depuis le formulaire" }, async (tx) => {
-    const client = await tx.client.findUnique({ where: { id: data.clientId } });
+    const client = await tx.client.findUnique({ where: { id: data.clientId, ...active.own } });
     if (!client?.numero)
       throw new Error(
         "Renseignez le numéro du client avant de créer sa facture.",
       );
+    // Une facture dans la corbeille conserve son numéro pour sa restauration.
     const latest = await tx.facture.aggregate({ _max: { numeroOrdre: true } });
     let numeroOrdre = (latest._max.numeroOrdre ?? 0) + 1;
     const makeNumber = () =>

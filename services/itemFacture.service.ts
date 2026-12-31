@@ -1,5 +1,7 @@
 "use server";
 import { prisma } from "@/lib/db";
+import { active, formFields } from "@/lib/active-records";
+import { moveToTrash } from "@/lib/trash";
 import { auditedMutation } from "@/lib/audit";
 
 export async function createItemFacture(data: {
@@ -33,26 +35,32 @@ export async function createItemFacture(data: {
       total:
         typeof data.total === "string" ? parseFloat(data.total) : data.total,
 
-      factureId: data.factureId
+      facture: { connect: { id: data.factureId, ...active.withClient } }
     }
   }), (result) => result.id);
 }
 
 export async function getItemFactureById(id: string) {
-  return prisma.itemFacture.findUnique({ where: { id } });
+  return prisma.itemFacture.findUnique({ where: { id, ...active.itemFacture } });
 }
 
 export async function getItemsByFacture(factureId: string) {
-  return prisma.itemFacture.findMany({ where: { factureId } });
+  return prisma.itemFacture.findMany({ where: { factureId, ...active.itemFacture } });
 }
 
 export async function updateItemFacture(
   id: string,
   data: Partial<Omit<Parameters<typeof createItemFacture>[0], "factureId">>
 ) {
-  return auditedMutation("UPDATE", { entity: "ItemFacture", route: "/facture" }, (tx) => tx.itemFacture.update({ where: { id }, data }), (result) => result.id);
+  return auditedMutation("UPDATE", { entity: "ItemFacture", route: "/facture" }, (tx) => tx.itemFacture.update({
+    where: { id, ...active.itemFacture },
+    data: formFields(data, ["reference", "libelle", "quantity", "unitPrice", "remise", "tva", "total"]),
+  }), (result) => result.id);
 }
 
 export async function deleteItemFacture(id: string) {
-  return auditedMutation("DELETE", { entity: "ItemFacture", route: "/facture" }, (tx) => tx.itemFacture.delete({ where: { id } }), (result) => result.id);
+  const [record] = await moveToTrash("itemFactureId", [id], (tx, selected) =>
+    tx.itemFacture.findMany({ where: { id: { in: selected }, ...active.itemFacture } }),
+  );
+  return record;
 }

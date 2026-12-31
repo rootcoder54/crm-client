@@ -1,9 +1,10 @@
+import { active } from "@/lib/active-records";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canAccess } from "@/lib/permissions";
 import {
   cellText, dateCell, importResponse, ImportFileError,
-  lookupClient, numberCell, readExcelImport, requiredText,
+  lookupClient, readExcelImport, requiredText,
   type ImportIssue,
 } from "@/lib/import-excel";
 import { NextRequest, NextResponse } from "next/server";
@@ -22,6 +23,7 @@ export async function POST(request: NextRequest) {
       form.get("file"), ["sujet"], [["clientId", "clientNumero", "numeroClient", "nomClient"]],
     );
     const clients = await prisma.client.findMany({
+      where: active.own,
       select: { id: true, numero: true, nomClient: true },
     });
     let imported = 0;
@@ -54,7 +56,7 @@ export async function POST(request: NextRequest) {
           const requete = await tx.requete.create({
             data: {
               sujet,
-              clientId: client.id,
+              client: { connect: { id: client.id, ...active.own } },
               description: description || null,
               type: cellText(row.type) || null,
               observation: cellText(row.observation) || null,

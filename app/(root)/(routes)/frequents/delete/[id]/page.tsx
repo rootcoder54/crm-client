@@ -1,18 +1,19 @@
-import DeleteArticle from "@/components/article/delete-article";
-import { getArticleById } from "@/services/article.service";
-import { Article } from "@prisma/client";
+import { notFound } from "next/navigation";
+import MoveToTrashDialog from "@/components/crm/move-to-trash-dialog";
+import { deleteArticle, getArticleById } from "@/services/article.service";
 
-interface pageProps {
+export default async function DeletePage({ params }: {
   params: Promise<{ id: string }>;
-}
-const DeleteQuestionPage = async ({ params }: pageProps) => {
+}) {
   const { id } = await params;
-  const article = (await getArticleById(id)) as Article;
-  return (
-    <div>
-      <DeleteArticle article={article} />
-    </div>
-  );
-};
+  const article = await getArticleById(id);
+  if (!article) notFound();
 
-export default DeleteQuestionPage;
+  return (
+    <MoveToTrashDialog
+      title={article.titre}
+      returnUrl="/frequents"
+      action={deleteArticle.bind(null, id)}
+    />
+  );
+}

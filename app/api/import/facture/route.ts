@@ -1,3 +1,4 @@
+import { active } from "@/lib/active-records";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
 import { canAccess } from "@/lib/permissions";
@@ -32,6 +33,7 @@ export async function POST(request: NextRequest) {
       [["clientId", "clientNumero", "numeroClient", "nomClient"]],
     );
     const clients = await prisma.client.findMany({
+      where: active.own,
       select: { id: true, numero: true, nomClient: true },
     });
     const batches = new Map<string, InvoiceBatch>();
@@ -109,7 +111,8 @@ export async function POST(request: NextRequest) {
           const totalTVA = round(totalTTC - (totalHT - discount));
           const facture = await tx.facture.create({
             data: {
-              numero, date: batch.date, clientId: batch.clientId,
+              numero, date: batch.date,
+              client: { connect: { id: batch.clientId, ...active.own } },
               type: batch.type, devise: batch.devise,
               modeReglement: batch.modeReglement, observation: batch.observation,
               acquittee: batch.acquittee,

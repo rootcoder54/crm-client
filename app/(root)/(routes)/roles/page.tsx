@@ -10,6 +10,7 @@ const examples = [
   { name: "requete", url: "/requete" },
   { name: "client", url: "/client" },
   { name: "facture", url: "/facture" },
+  { name: "corbeille", url: "/corbeille" },
   { name: "intervention", url: "/intervention" },
   { name: "requete_delete", url: "/requete" },
   { name: "requete_edite", url: "/requete" },
@@ -81,7 +82,9 @@ export default function RolesPage() {
           </select>
         </label>
         <p className="text-sm text-muted-foreground md:col-span-2">
-          {isActionRule
+          {url === "/corbeille"
+            ? "Le niveau 0 masque la corbeille, le niveau 1 permet de la consulter et les niveaux 2 et 3 permettent de restaurer. Le droit de suppression du module concerné reste nécessaire."
+            : isActionRule
             ? "Cette règle concerne uniquement l’action choisie : 0 l’interdit, les niveaux 1 à 3 l’autorisent. Elle ne change pas l’accès à la page Requêtes."
             : "Cette règle définit l’accès à la page et à ses données : 0 interdit la consultation, 1 autorise la lecture, 2 ajoute la création et la modification, 3 ajoute la suppression."}
         </p>

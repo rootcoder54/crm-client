@@ -10,6 +10,7 @@ import {
   FileChartPie,
   Home,
   MessageCircleQuestion,
+  Trash2,
   Users,
   UserSquareIcon,
 } from "lucide-react";
@@ -25,23 +26,20 @@ import { NavItems } from "./navItems";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getNumberOfDraftRequetes } from "@/services/requete.service";
-
-// This is sample data.
+import { usePermission } from "@/hooks/use-permission";
+import { useQuery } from "@tanstack/react-query";
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const pathname = usePathname();
-  const [draftCount, setdraftCount] = React.useState<string>();
-  React.useEffect(() => {
-    getNumberOfDraftRequetes()
-      .then((count) => {
-        if (count !== 0) {
-          setdraftCount(count + "");
-        } else {
-          setdraftCount(undefined);
-        }
-      })
-      .catch(() => setdraftCount(undefined));
-  }, [pathname]);
+  const canReadTrash = usePermission("/corbeille", "read");
+  const canReadRequests = usePermission("/requete", "read");
+  const { data: draftCount } = useQuery({
+    queryKey: ["draft-count", pathname],
+    queryFn: () => getNumberOfDraftRequetes(),
+    enabled: canReadRequests,
+    gcTime: 0,
+    retry: false,
+  });
   const data = {
     navMain: [
       {
@@ -79,7 +77,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         url: "/draft",
         icon: BookDashed,
         isActive: pathname.startsWith("/draft"),
-        badge: draftCount,
+        badge: canReadRequests && draftCount ? String(draftCount) : undefined,
       },
       {
         title: "Factures",
@@ -111,6 +109,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         icon: AppWindow,
         isActive: pathname === "/importation",
       },
+      ...(canReadTrash ? [{
+        title: "Corbeille",
+        url: "/corbeille",
+        icon: Trash2,
+        isActive: pathname === "/corbeille",
+      }] : []),
     ],
   };
   return (

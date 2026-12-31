@@ -97,7 +97,7 @@ const PageFrequente = () => {
               variantbtn: "danger",
               hide: !canDelete,
               multiple: {
-                description: "Les articles sélectionnés seront définitivement supprimés.",
+                description: "Les articles sélectionnés seront déplacés dans la corbeille.",
                 run: async (ids) => {
                   await deleteArticles(ids);
                   await refetch();

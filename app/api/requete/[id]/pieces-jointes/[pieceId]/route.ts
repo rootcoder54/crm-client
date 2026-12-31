@@ -1,3 +1,4 @@
+import { active } from "@/lib/active-records";
 import { makeAttachmentThumbnail } from "@/lib/piece-jointe-thumbnail";
 import { Prisma } from "@prisma/client";
 import { validate as isUuid } from "uuid";
@@ -23,7 +24,7 @@ export async function GET(request: Request, { params }: Context) {
     await requirePermission("/requete", "read");
     const { id, pieceId } = await params;
     const piece = await prisma.pieceJointeRequete.findUnique({
-      where: { id: pieceId, requeteId: id },
+      where: { id: pieceId, requeteId: id, requete: active.requete },
       select: { nom: true, fichier: true },
     });
     if (!piece) throw new AttachmentError("Pièce jointe introuvable.", 404);
@@ -64,7 +65,7 @@ export async function PUT(request: Request, { params }: Context) {
     const { id, pieceId } = await params;
     if (!isUuid(pieceId)) throw new AttachmentError("Identifiant de pièce jointe invalide.", 400);
     const requete = await prisma.requete.findUnique({
-      where: { id }, select: { sujet: true, status: true, etat: true, dateCloture: true },
+      where: { id, ...active.requete }, select: { sujet: true, status: true, etat: true, dateCloture: true },
     });
     if (!requete) throw new AttachmentError("Requête introuvable.", 404);
     if (requete.status === "draft") {
@@ -88,7 +89,7 @@ export async function PUT(request: Request, { params }: Context) {
         },
         (tx) => tx.requete.update({
           // Une clôture ou une validation concurrente doit annuler cet ajout.
-          where: { id, status: requete.status, etat: requete.etat, dateCloture: null },
+          where: { id, ...active.requete, status: requete.status, etat: requete.etat, dateCloture: null },
           data: { piecesJointes: { create: { ...piece, fichier } } },
           select: { id: true },
         }),
@@ -102,7 +103,7 @@ export async function PUT(request: Request, { params }: Context) {
       if (error.code !== "P2002") throw error;
       // Garder le même fichier lors d’une reprise après une réponse perdue.
       const existing = await prisma.pieceJointeRequete.findUnique({
-        where: { id: pieceId, requeteId: id }, select: { nom: true, fichier: true },
+        where: { id: pieceId, requeteId: id, requete: active.requete }, select: { nom: true, fichier: true },
       });
       if (existing?.nom === nom && fichier.equals(existing.fichier)) return Response.json(piece);
       throw new AttachmentError("Cet identifiant de pièce jointe est déjà utilisé.", 409);

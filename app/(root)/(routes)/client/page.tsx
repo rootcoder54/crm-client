@@ -14,7 +14,7 @@ import {
 } from "@/components/ui/tooltip";
 import { fetcher } from "@/lib/fetcher";
 import { Client } from "@prisma/client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircleIcon,
   FileChartPie,
@@ -28,6 +28,7 @@ import HeaderPage from "@/components/features/header-page";
 import { Button } from "@/components/ui/button";
 
 const ClientPage = () => {
+  const queryClient = useQueryClient();
   const canDelete = usePermission("/client", "delete");
   const [view, setView] = useState("all");
   const {
@@ -164,10 +165,10 @@ const ClientPage = () => {
                 variantbtn: "danger",
                 hide: !canDelete,
                 multiple: {
-                  description: "Les données associées à ces clients seront aussi supprimées, y compris leurs contacts, requêtes et factures. Cette action est définitive.",
+                  description: "Ces clients et leurs éléments associés, dont les contacts, requêtes et factures, seront déplacés dans la corbeille.",
                   run: async (ids) => {
                     await deleteClients(ids);
-                    await refetch();
+                    await Promise.all([refetch(), queryClient.invalidateQueries({ queryKey: ["draft-count"] })]);
                   },
                 },
               }

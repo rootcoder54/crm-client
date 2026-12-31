@@ -75,7 +75,7 @@ export const RequeteClient = ({ id }: { id: string }) => {
           variantbtn: "danger",
           hide: !canDelete,
           multiple: {
-            description: "Les requêtes sélectionnées, leurs interventions et leurs pièces jointes seront définitivement supprimées.",
+            description: "Les requêtes sélectionnées, leurs interventions et leurs pièces jointes seront déplacées dans la corbeille.",
             run: async (ids) => {
               await deleteRequetes(ids, { clientId: id });
               await refetch();

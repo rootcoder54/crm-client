@@ -1,6 +1,8 @@
 "use server";
 
 import { prisma } from "@/lib/db";
+import { active, formFields } from "@/lib/active-records";
+import { moveToTrash } from "@/lib/trash";
 import { auditedMutation } from "@/lib/audit";
 
 export async function createContrat(data: {
@@ -10,15 +12,20 @@ export async function createContrat(data: {
   reconduction?: string;
   clientId: string;
 }) {
-  return auditedMutation("CREATE", { entity: "Contrat", route: "/client/contrat" }, (tx) => tx.contrat.create({ data }), (result) => result.id);
+  return auditedMutation("CREATE", { entity: "Contrat", route: "/client/contrat" }, (tx) => tx.contrat.create({
+    data: {
+      ...formFields(data, ["dateDebut", "dateFin", "type", "reconduction"]),
+      client: { connect: { id: data.clientId, ...active.own } },
+    },
+  }), (result) => result.id);
 }
 
 export async function getContratById(id: string) {
-  return prisma.contrat.findUnique({ where: { id } });
+  return prisma.contrat.findUnique({ where: { id, ...active.withClient } });
 }
 
 export async function getContratsByClient(clientId: string) {
-  return prisma.contrat.findMany({ where: { clientId } });
+  return prisma.contrat.findMany({ where: { clientId, ...active.withClient } });
 }
 
 export async function updateContrat(
@@ -30,9 +37,15 @@ export async function updateContrat(
     reconduction: string;
   }>
 ) {
-  return auditedMutation("UPDATE", { entity: "Contrat", route: "/client/contrat" }, (tx) => tx.contrat.update({ where: { id }, data }), (result) => result.id);
+  return auditedMutation("UPDATE", { entity: "Contrat", route: "/client/contrat" }, (tx) => tx.contrat.update({
+    where: { id, ...active.withClient },
+    data: formFields(data, ["dateDebut", "dateFin", "type", "reconduction"]),
+  }), (result) => result.id);
 }
 
 export async function deleteContrat(id: string) {
-  return auditedMutation("DELETE", { entity: "Contrat", route: "/client/contrat" }, (tx) => tx.contrat.delete({ where: { id } }), (result) => result.id);
+  const [record] = await moveToTrash("contratId", [id], (tx, selected) =>
+    tx.contrat.findMany({ where: { id: { in: selected }, ...active.withClient } }),
+  );
+  return record;
 }

@@ -171,7 +171,7 @@ export default function PageFacture() {
                 variantbtn: "danger",
                 hide: !canDelete,
                 multiple: {
-                  description: "Les factures sélectionnées et leurs lignes de facturation seront définitivement supprimées.",
+                  description: "Les factures sélectionnées et leurs lignes de facturation seront déplacées dans la corbeille.",
                   run: async (ids) => {
                     await deleteFactures(ids);
                     await refetch();
