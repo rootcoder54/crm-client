@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, before, type TestContext } from "node:test";
 import { PrismaClient } from "@prisma/client";
 import { active } from "../lib/active-records";
 import { legacyAuditMessage } from "../lib/audit-messages";
-import { listTrash, restoreSelection, trashSelection } from "../lib/trash-store";
+import { listTrash, previewPurgeSelection, purgeSelection, restoreSelection, trashSelection } from "../lib/trash-store";
 
 const directory = mkdtempSync(join(tmpdir(), "crm-trash-"));
 const template = join(directory, "empty.db");
@@ -15,6 +15,7 @@ const actor = { userId: "operator", actorUsername: "Essai" };
 const date = new Date("2026-12-30T09:00:00Z");
 
 before(() => {
+  writeFileSync(template, "", { flag: "wx" });
   execFileSync(process.execPath, [join("node_modules", "prisma", "build", "index.js"), "migrate", "deploy"], {
     env: { ...process.env, DATABASE_URL: "file:" + template },
   });
@@ -54,6 +55,8 @@ async function fixture(t: TestContext) {
   } });
   return {
     db,
+    preview: (...ids: string[]) => db.$transaction((tx) => previewPurgeSelection(tx, actor, ids)),
+    purge: (version: string, ...ids: string[]) => db.$transaction((tx) => purgeSelection(tx, actor, ids, version)),
     list: () => db.$transaction((tx) => listTrash(tx, actor.userId)),
     restore: (...ids: string[]) => db.$transaction((tx) => restoreSelection(tx, actor, ids)),
     trashClient: () => db.$transaction((tx) => trashSelection(tx, actor, "clientId", ["client"],
@@ -212,5 +215,158 @@ test("the database rejects trash entries with no target or several targets", asy
   await assert.rejects(db.trashEntry.create({ data: {
     deletedBy: "Essai", clientId: "client", factureId: "a",
   } }));
+  assert.equal(await db.trashEntry.count(), 0);
+});
+
+test("purging a ticket permanently removes private files but preserves shared documents", async (t) => {
+  const { db, trashTicket, list, preview, purge, restore } = await fixture(t);
+  await trashTicket();
+  const id = (await list())!.rows[0].id;
+  const plan = (await preview(id)).preview!;
+  assert.deepEqual(plan.labels, ["Requête · Assistance"]);
+  assert.deepEqual(plan.associated, [
+    "1 intervention", "1 ligne d’intervention", "1 document", "1 pièce jointe",
+  ]);
+  assert.equal(await db.pieceJointeRequete.count(), 1);
+  assert.equal((await purge(plan.version, id)).count, 1);
+  assert.ok((await restore(id)).error);
+  assert.equal(await db.requete.findUnique({ where: { id: "ticket" } }), null);
+  assert.equal(await db.pieceJointeRequete.count(), 0);
+  assert.equal(await db.itemIntervention.count(), 0);
+  assert.equal(await db.intervention.count(), 1);
+  assert.deepEqual(await db.document.findMany({ select: { id: true } }), [{ id: "shared" }]);
+  assert.equal(await db.client.count(), 1);
+  assert.equal(await db.requete.count(), 1);
+  const log = await db.log.findFirstOrThrow({ where: { action: "PURGE" } });
+  assert.equal(log.entityId, "ticket");
+  assert.equal(legacyAuditMessage(log), "Suppression définitive · Requête · Assistance");
+});
+
+test("a client purge requires separate trash entries to be selected and counts overlapping children once", async (t) => {
+  const { db, trashInvoices, trashTicket, trashClient, list, preview, purge } = await fixture(t);
+  await db.intervention.update({ where: { id: "work" }, data: { clientId: "client" } });
+  await trashInvoices("a");
+  await trashTicket();
+  await trashClient();
+  const rows = (await list())!.rows;
+  const parent = rows.find((row) => row.type === "Client")!.id;
+  assert.match((await preview(parent)).error!, /séparément/);
+  assert.ok((await purge("", parent)).error);
+  assert.equal(await db.trashEntry.count(), 3);
+  const ids = rows.map((row) => row.id);
+  const plan = (await preview(...ids)).preview!;
+  assert.ok(plan.associated.includes("1 intervention"));
+  assert.ok(plan.associated.includes("1 facture"));
+  assert.ok(plan.associated.includes("2 lignes de facture"));
+  assert.equal((await purge(plan.version, parent, ...ids.reverse())).count, 3);
+  assert.equal(await db.trashEntry.count(), 0);
+  assert.equal(await db.client.count(), 0);
+  assert.equal(await db.contact.count(), 0);
+  assert.equal(await db.contrat.count(), 0);
+  assert.equal(await db.requete.count(), 0);
+  assert.equal(await db.facture.count(), 0);
+  assert.equal(await db.itemFacture.count(), 0);
+  assert.equal(await db.log.count({ where: { action: "PURGE" } }), 3);
+  assert.deepEqual(await db.$queryRaw`PRAGMA foreign_key_check`, []);
+});
+
+test("a stale preview, restored record or direct business ID never authorizes a purge", async (t) => {
+  const { db, trashInvoices, list, preview, purge, restore } = await fixture(t);
+  await trashInvoices("a", "b");
+  const ids = (await list())!.rows.map((row) => row.id);
+  assert.ok((await preview()).error);
+  assert.ok((await preview("client")).error);
+  const plan = (await preview(...ids)).preview!;
+  assert.ok((await purge(plan.version, ids[0])).error);
+  assert.ok((await purge(plan.version, "a")).error);
+  const line = await db.itemFacture.findFirstOrThrow({ where: { factureId: "a" } });
+  await db.itemFacture.update({ where: { id: line.id }, data: { id: "replacement" } });
+  assert.ok((await purge(plan.version, ...ids)).error);
+  const latest = (await preview(...ids)).preview!;
+  assert.equal((await restore(ids[0])).count, 1);
+  assert.ok((await purge(latest.version, ...ids)).error);
+  assert.equal(await db.facture.count(), 2);
+  assert.equal(await db.trashEntry.count(), 1);
+  assert.equal(await db.log.count({ where: { action: "PURGE" } }), 0);
+});
+
+test("permanent deletion rechecks trash and descendant module permissions after confirmation", async (t) => {
+  const { db, trashClient, list, preview, purge } = await fixture(t);
+  await trashClient();
+  const id = (await list())!.rows[0].id;
+  const plan = (await preview(id)).preview!;
+  await db.userRole.create({ data: {
+    name: "corbeille", url: "/corbeille", accessLevel: 2, userId: actor.userId,
+  } });
+  assert.equal((await list())!.canRestore, true);
+  assert.equal((await list())!.canPurge, false);
+  assert.ok((await preview(id)).error);
+  assert.ok((await purge(plan.version, id)).error);
+  await db.userRole.updateMany({ data: { accessLevel: 3 } });
+  assert.equal((await list())!.canPurge, true);
+  await db.userRole.create({ data: {
+    name: "requete_delete", url: "/requete", accessLevel: 0, userId: actor.userId,
+  } });
+  assert.ok((await purge(plan.version, id)).error);
+  await db.userRole.updateMany({ where: { name: "requete_delete" }, data: { accessLevel: 3 } });
+  await db.userRole.create({ data: {
+    name: "facture", url: "/facture", accessLevel: 1, userId: actor.userId,
+  } });
+  assert.ok((await preview(id)).error);
+  assert.ok((await purge(plan.version, id)).error);
+  assert.equal(await db.client.count(), 1);
+  assert.equal(await db.trashEntry.count(), 1);
+});
+
+test("a failed audit write rolls back the whole permanent deletion", async (t) => {
+  const { db, trashInvoices, list, preview, purge } = await fixture(t);
+  await trashInvoices("a", "b");
+  const ids = (await list())!.rows.map((row) => row.id);
+  const plan = (await preview(...ids)).preview!;
+  await db.$executeRaw`CREATE TRIGGER fail_purge BEFORE INSERT ON Log
+    WHEN NEW.action = 'PURGE' BEGIN SELECT RAISE(ABORT, 'audit unavailable'); END`;
+  await assert.rejects(purge(plan.version, ...ids));
+  assert.equal(await db.trashEntry.count(), 2);
+  assert.equal(await db.facture.count(), 2);
+  assert.equal(await db.itemFacture.count(), 2);
+});
+
+test("purging an individual child leaves its parent restorable", async (t) => {
+  const { db, trashInvoices, trashClient, list, preview, purge, restore } = await fixture(t);
+  await trashInvoices("a");
+  await trashClient();
+  const rows = (await list())!.rows;
+  const parent = rows.find((row) => row.type === "Client")!.id;
+  const invoice = rows.find((row) => row.type === "Facture")!.id;
+  const plan = (await preview(invoice)).preview!;
+  assert.equal((await purge(plan.version, invoice)).count, 1);
+  assert.equal((await restore(parent)).count, 1);
+  assert.deepEqual(await db.facture.findMany({ select: { id: true } }), [{ id: "b" }]);
+  assert.equal(await db.itemFacture.count(), 1);
+  assert.equal(await db.requete.count({ where: active.requete }), 2);
+});
+
+test("mixed trash entries can be permanently deleted without affecting other data", async (t) => {
+  const { db, preview, purge } = await fixture(t);
+  await db.base.create({ data: {
+    id: "base", clientId: "client", societe: "Entreprise", chemin: "Local", convention: "A",
+    poste: 2, employe: 3, date,
+  } });
+  await db.logiciel.create({ data: {
+    id: "software", clientId: "client", nom: "Logiciel", version: "1", versionInterne: "1",
+    societe: true, poste: 2, employe: 3, clientServeur: true, type: "A", dateAchat: date, dossier: "Test",
+  } });
+  await db.video.create({ data: { id: "video", nom: "Vidéo", description: "Test", url: "https://example.org" } });
+  await db.article.create({ data: { id: "article", titre: "Article", description: "Test" } });
+  await db.trashEntry.createMany({ data: [
+    { deletedBy: "Essai", baseId: "base" }, { deletedBy: "Essai", logicielId: "software" },
+    { deletedBy: "Essai", videoId: "video" }, { deletedBy: "Essai", articleId: "article" },
+  ] });
+  const ids = (await db.trashEntry.findMany()).map((row) => row.id);
+  const plan = (await preview(...ids)).preview!;
+  assert.equal((await purge(plan.version, ...ids)).count, 4);
+  assert.equal(await db.base.count() + await db.logiciel.count() + await db.article.count() + await db.video.count(), 0);
+  assert.equal(await db.client.count(), 1);
+  assert.equal(await db.facture.count(), 2);
   assert.equal(await db.trashEntry.count(), 0);
 });

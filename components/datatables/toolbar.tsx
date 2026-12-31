@@ -123,7 +123,7 @@ function DataToolBar<TData>({
           )}
         </div>
       </div>
-      <div className="h-10">
+      <div className="min-h-10">
         {selectionControls ?
           (<div className="flex px-3">{selectionControls}</div>) :
           (<div className="flex px-3">

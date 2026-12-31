@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import type { Prisma, TrashEntry } from "@prisma/client";
 import { z } from "zod";
 import { getAuditTitle } from "./audit-messages";
 import { evaluatePermission, type PermissionRule } from "./permission-rules";
+import { deleteAffected, trashImpact } from "./trash-impact";
 
 const targets = {
   clientId: { entity: "Client", label: "Client", route: "/client" },
@@ -45,9 +47,9 @@ async function rulesFor(tx: Tx, userId: string) {
   return user.roles;
 }
 
-function logRow(actor: Actor, action: "DELETE" | "RESTORE", key: TrashTarget, id: string, title: string | null) {
+function logRow(actor: Actor, action: "DELETE" | "RESTORE" | "PURGE", key: TrashTarget, id: string, title: string | null) {
   const { entity, label, route } = targets[key];
-  const verb = action === "DELETE" ? "Mise à la corbeille" : "Restauration";
+  const verb = { DELETE: "Mise à la corbeille", RESTORE: "Restauration", PURGE: "Suppression définitive" }[action];
   return {
     ...actor, action, entity, entityId: id, route,
     details: [verb, label, title].filter(Boolean).join(" · ").slice(0, 500),
@@ -188,6 +190,7 @@ export async function listTrash(tx: Tx, userId: string) {
   });
   return {
     canRestore: evaluatePermission(rules, "/corbeille", "update"),
+    canPurge: evaluatePermission(rules, "/corbeille", "delete"),
     rows: entries.map((entry) => {
       const info = describe(entry);
       return {
@@ -225,5 +228,65 @@ export async function restoreSelection(tx: Tx, actor: Actor, ids: string[]) {
   const { count } = await tx.trashEntry.deleteMany({ where });
   if (count !== entries.length) throw new Error(conflict);
   await tx.log.createMany({ data: logs });
+  return { count };
+}
+
+const changed = "La sélection ou ses éléments associés ont changé. Actualisez la liste et vérifiez la sélection.";
+
+async function planPurge(tx: Tx, actor: Actor, ids: string[]) {
+  const parsed = idList.safeParse(ids);
+  if (!parsed.success) return { error: "Sélectionnez au moins une fiche dans la corbeille." };
+  const selected = [...new Set(parsed.data)].sort();
+  const rules = await rulesFor(tx, actor.userId);
+  const denied = "Vous n’avez pas les droits pour supprimer définitivement ces fiches et leurs éléments associés.";
+  if (!evaluatePermission(rules, "/corbeille", "delete")) return { error: denied };
+  const entries = await tx.trashEntry.findMany({
+    where: { id: { in: selected } }, include: summaries, orderBy: { id: "asc" },
+  });
+  if (entries.length !== selected.length) return { error: changed };
+
+  const records = entries.map((entry) => {
+    const { key, label, title } = describe(entry);
+    return { key, label, title, id: entry[key]! };
+  });
+  if (records.some(({ key }) => !canManage(rules, key))) return { error: denied };
+  const { affected, files, missingSelection } = await trashImpact(tx, entries);
+  const associated: string[] = [];
+  for (const key of keys) {
+    const count = affected[key].length - records.filter((record) => record.key === key).length;
+    if (!count) continue;
+    if (!canManage(rules, key)) return { error: denied };
+    const label = targets[key].label.toLocaleLowerCase("fr");
+    associated.push(`${count} ${count > 1 ? label.replace(/^([^ ]+)/, "$1s") : label}`);
+  }
+  if (missingSelection) {
+    return { error: "Des éléments associés sont déjà dans la corbeille séparément. Sélectionnez-les aussi ou supprimez-les définitivement en premier." };
+  }
+  if (files.length) associated.push(`${files.length} pièce${files.length > 1 ? "s jointes" : " jointe"}`);
+
+  // Bind the confirmation to these exact trash entries and dependencies, even if counts stay the same.
+  const version = createHash("sha256")
+    .update(JSON.stringify([actor.userId, selected, records, affected, files])).digest("hex");
+  const labels = records.map(({ label, title }) => `${label} · ${title || "Sans titre"}`);
+  return { selected, records, affected, preview: { version, labels, associated } };
+}
+
+export async function previewPurgeSelection(tx: Tx, actor: Actor, ids: string[]) {
+  const plan = await planPurge(tx, actor, ids);
+  return plan.preview ? { preview: plan.preview } : { error: plan.error };
+}
+
+export async function purgeSelection(tx: Tx, actor: Actor, ids: string[], version: string) {
+  const plan = await planPurge(tx, actor, ids);
+  if (!plan.preview) return { error: plan.error };
+  if (plan.preview.version !== version) return { error: changed };
+
+  // Restrict foreign keys protect all other trash entries. Any failure rolls back the whole selection.
+  const { count } = await tx.trashEntry.deleteMany({ where: { id: { in: plan.selected } } });
+  if (count !== plan.selected.length) throw new Error(changed);
+  await deleteAffected(tx, plan.affected);
+  await tx.log.createMany({
+    data: plan.records.map(({ key, id, title }) => logRow(actor, "PURGE", key, id, title)),
+  });
   return { count };
 }

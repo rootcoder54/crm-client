@@ -5,7 +5,7 @@ import type { Prisma } from "@prisma/client";
 import { auditMessage, getAuditTitle } from "@/lib/audit-messages";
 
 export type AuditAction =
-  | "CREATE" | "UPDATE" | "DELETE" | "RESTORE" | "READ" | "CLOSE"
+  | "CREATE" | "UPDATE" | "DELETE" | "RESTORE" | "PURGE" | "READ" | "CLOSE"
   | "LOGIN" | "LOGOUT";
 
 type Metadata = {

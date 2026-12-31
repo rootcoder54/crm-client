@@ -65,7 +65,7 @@ export function auditMessage(
 
   const verb = ({
     CREATE: "Création", UPDATE: "Modification",
-    DELETE: "Suppression", RESTORE: "Restauration", CLOSE: "Clôture",
+    DELETE: "Suppression", RESTORE: "Restauration", PURGE: "Suppression définitive", CLOSE: "Clôture",
   } as Record<string, string>)[action];
   if (!verb) return clean(legacyDetails) ?? action;
 
@@ -84,6 +84,7 @@ export function legacyAuditMessage(log: {
   if (/^(Consultation|Création|Modification|Suppression|Clôture) (du |de la |de l'|de )/.test(details)
     || details.startsWith("Mise à la corbeille · ")
     || details.startsWith("Restauration · ")
+    || details.startsWith("Suppression définitive · ")
     || details === "Connexion à l'application"
     || details === "Déconnexion de l'application") {
     return details;
