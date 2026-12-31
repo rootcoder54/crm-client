@@ -2,7 +2,7 @@
 import { deleteRequetes } from "@/services/requete.service";
 import { Metric, PageIntro, StatusPill } from "@/components/crm/workspace";
 import { formatDate, isUnassigned } from "@/lib/crm-metrics";
-import { Clock3, CheckCircle2, UserRound, RefreshCw } from "lucide-react";
+import { Clock3, CheckCircle2, UserRound, RefreshCw, SquarePen } from "lucide-react";
 import { Requete } from "@prisma/client";
 import {
   AlertCircleIcon,
@@ -145,6 +145,12 @@ const PageRequete = () => {
                 variantbtn: "outline",
               },
               {
+                label: "Editer",
+                icon: <SquarePen />,
+                url: (rowId) => `/requete/edite/${rowId}`,
+                variantbtn: "blue"
+              },
+              {
                 label: "Supprimer",
                 icon: <Trash />,
                 url: (rowId) => `/requete/delete/${rowId}`,
@@ -157,6 +163,12 @@ const PageRequete = () => {
                     await refetch();
                   },
                 },
+              },
+              {
+                label: "Clôture",
+                icon: <SquarePen />,
+                url: (rowId) => `/requete/cloture/${rowId}`,
+                variantbtn: "secondary"
               },
             ]}
             data={requetes}
